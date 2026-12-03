@@ -14,7 +14,7 @@
 | **Layout Adaptativo (Mini-Player flotante, Full Player Sheet, Orientaciones)** | `adaptive-layout` |
 | **Composición de Widgets (Carátulas, Cola de Reproducción, Controles de Audio)** | `widget-composition` |
 | **Animaciones, Micro-interacciones y Físicas (Transición de Sheet, Vinilo/Cover)** | `motion-and-haptics` |
-| **Diseño Visual de Alto Impacto (Glassmorphism, Temas Oscuros, Dynamic Colors)** | `design-system-structure` |
+| **Diseño Visual de Alto Impacto (Spotify Mobile `DESIGN.md`, Temas Oscuros, Dynamic Colors)** | `design-system-structure`, `spotify-ui-migration` |
 | **Gestos Táctiles (Swipe para cambiar canción, Scrubbing suave)** | `custom-canvas-and-gestures` |
 | **Estados de Buffering, Biblioteca Vacía y Permisos de Almacenamiento** | `ui-states-and-feedback` |
 | **Sintaxis Moderna Dart 3 sin Código Redundante** | `dart3-idioms-and-coding-standards` |
@@ -43,7 +43,10 @@
 ---
 
 ## 🎨 2. Directivas de UI, Layout y Ergonomía (Reproductor de Música)
-*Referencias: `.agent/skills/adaptive-layout/`, `widget-composition/`, `motion-and-haptics/`, `design-system-structure/`*
+*Referencias: `DESIGN.md`, `.agent/skills/spotify-ui-migration/`, `.agent/skills/adaptive-layout/`, `widget-composition/`, `motion-and-haptics/`, `design-system-structure/`*
+
+0. **Fuente de Verdad Visual (`DESIGN.md`):**
+   - Para cualquier rediseño, migración de tema o actualización de pantallas, sigue obligatoriamente las especificaciones de **`DESIGN.md`** (estilo **Spotify Mobile**) respetando la arquitectura de tokens en `lib/theme/` (`LuminaPrimitives` → `LuminaColors`/`LuminaShapes`/`LuminaMotion`/`LuminaHaptics`) definida por `design-system-structure`.
 
 1. **Jerarquía Visual y Mini-Player:**
    - El reproductor persistente inferior (*Mini-Player*) debe ser discreto, accesible y transicionar fluidamente hacia el reproductor completo (`full_player_screen.dart`) mediante curvas suaves (`Curves.fastOutSlowIn`).

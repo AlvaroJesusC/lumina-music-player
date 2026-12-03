@@ -17,6 +17,7 @@ import '../services/audio_service_instance.dart';
 import '../servicios/servicio_actualizador.dart';
 import '../theme/lumina_colors.dart';
 import '../theme/lumina_haptics.dart';
+import '../theme/lumina_motion.dart';
 import '../theme/lumina_shapes.dart';
 import 'create_playlist_screen.dart';
 import 'add_songs_screen.dart';
@@ -35,13 +36,11 @@ import '../widgets/lumina_mini_player.dart';
 class FadeIndexedStack extends StatefulWidget {
   final int index;
   final List<Widget> children;
-  final Duration duration;
 
   const FadeIndexedStack({
     super.key,
     required this.index,
     required this.children,
-    this.duration = const Duration(milliseconds: 220),
   });
 
   @override
@@ -58,11 +57,11 @@ class _FadeIndexedStackState extends State<FadeIndexedStack>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: widget.duration,
+      duration: LuminaMotion.standardSet.medium,
     );
     _animation = CurvedAnimation(
       parent: _controller,
-      curve: Curves.easeOutCubic,
+      curve: LuminaMotion.standardSet.emphasized,
     );
     _controller.value = 1.0;
   }
@@ -71,7 +70,14 @@ class _FadeIndexedStackState extends State<FadeIndexedStack>
   void didUpdateWidget(FadeIndexedStack oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (widget.index != oldWidget.index) {
-      _controller.forward(from: 0.0);
+      final motion = LuminaMotion.of(context);
+      final duration = LuminaMotion.resolve(context, motion.medium);
+      if (duration == Duration.zero) {
+        _controller.value = 1.0;
+      } else {
+        _controller.duration = duration;
+        _controller.forward(from: 0.0);
+      }
     }
   }
 
@@ -180,7 +186,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
 
   void _scheduleSearchUpdate(VoidCallback applyQuery) {
     _searchDebounce?.cancel();
-    _searchDebounce = Timer(const Duration(milliseconds: 120), () {
+    _searchDebounce = Timer(LuminaMotion.standardSet.short, () {
       if (!mounted) return;
       setState(applyQuery);
     });
@@ -208,6 +214,9 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     setState(() => _comprobandoActualizacion = true);
 
     final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final motion = LuminaMotion.of(context);
+    final textTheme = Theme.of(context).textTheme;
     final scaffoldMessenger = ScaffoldMessenger.of(context);
 
     scaffoldMessenger.showSnackBar(
@@ -225,26 +234,27 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
             const SizedBox(width: 14),
             Text(
               'Buscando actualizaciones en GitHub...',
-              style: TextStyle(
+              style: textTheme.bodyMedium?.copyWith(
                 color: colors.textPrimary,
                 fontWeight: FontWeight.w600,
-                fontSize: 13,
               ),
             ),
           ],
         ),
         backgroundColor: colors.surfaceElevated,
-        duration: const Duration(seconds: 2),
+        duration: motion.toastShort,
         behavior: SnackBarBehavior.floating,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(shapes.card),
           side: BorderSide(color: colors.hairline),
         ),
       ),
     );
 
     try {
-      final info = await ServicioActualizador.verificarActualizacion(forzar: true);
+      final info = await ServicioActualizador.verificarActualizacion(
+        forzar: true,
+      );
       if (!mounted) return;
 
       setState(() => _comprobandoActualizacion = false);
@@ -262,10 +272,9 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                 Expanded(
                   child: Text(
                     'Lumina Player está en su versión más reciente (v$_versionActual)',
-                    style: TextStyle(
+                    style: textTheme.bodyMedium?.copyWith(
                       color: colors.textPrimary,
                       fontWeight: FontWeight.w600,
-                      fontSize: 13,
                     ),
                   ),
                 ),
@@ -274,7 +283,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
             backgroundColor: colors.surfaceElevated,
             behavior: SnackBarBehavior.floating,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(shapes.card),
               side: BorderSide(color: colors.hairline),
             ),
           ),
@@ -286,8 +295,11 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       scaffoldMessenger.hideCurrentSnackBar();
       scaffoldMessenger.showSnackBar(
         SnackBar(
-          content: Text('No se pudo verificar: $e'),
-          backgroundColor: Colors.redAccent,
+          content: Text(
+            'No se pudo verificar: $e',
+            style: textTheme.bodyMedium?.copyWith(color: colors.onError),
+          ),
+          backgroundColor: colors.error,
         ),
       );
     }
@@ -468,17 +480,18 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   Future<void> _refreshLibrary() async {
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
+      SnackBar(
         content: Text(
           'Buscando nuevas canciones...',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-            color: Colors.black,
+          style: textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: colors.textPrimary,
           ),
         ),
-        duration: Duration(seconds: 3),
-        backgroundColor: Color.fromARGB(255, 255, 255, 255),
+        backgroundColor: colors.surfaceElevated,
       ),
     );
     await _loadSongs();
@@ -613,12 +626,20 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     await _saveHiddenSongs();
     await _loadSongs();
     if (mounted) {
+      final colors = LuminaColors.of(context);
+      final textTheme = Theme.of(context).textTheme;
       LuminaHaptics.fire(context, HapticEvent.select);
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Canciones ocultas restauradas'),
+        SnackBar(
+          content: Text(
+            'Canciones ocultas restauradas',
+            style: textTheme.bodyMedium?.copyWith(
+              color: colors.onAccent,
+              fontWeight: FontWeight.w600,
+            ),
+          ),
           behavior: SnackBarBehavior.floating,
-          backgroundColor: Color(0xFF4CAF50),
+          backgroundColor: colors.accent,
         ),
       );
     }
@@ -702,8 +723,12 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     );
   }
 
+  double _listBottomClearance(BuildContext context) =>
+      MediaQuery.paddingOf(context).bottom + 148;
+
   @override
   Widget build(BuildContext context) {
+    final colors = LuminaColors.of(context);
     return PopScope(
       canPop: _selectedIndex != 2 || _selectedPlaylist == null,
       onPopInvokedWithResult: (didPop, result) {
@@ -712,30 +737,59 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         }
       },
       child: Scaffold(
+        backgroundColor: colors.background,
         body: Stack(
           children: [
             _buildMainContent(),
-            StreamBuilder<MediaItem?>(
-              stream: audioHandler.mediaItem,
-              builder: (context, snapshot) {
-                if (snapshot.hasData && snapshot.data != null) {
-                  return Positioned(
-                    bottom: 0,
-                    left: 0,
-                    right: 0,
-                    child: LuminaMiniPlayer(
-                      item: snapshot.data!,
-                      audioHandler: audioHandler,
-                      onTap: _showFullPlayer,
-                    ),
-                  );
-                }
-                return const SizedBox.shrink();
-              },
+            Positioned(
+              bottom: 0,
+              left: 0,
+              right: 0,
+              child: _buildSpotifyBottomChrome(colors),
             ),
           ],
         ),
-        bottomNavigationBar: _buildBottomNavBar(),
+      ),
+    );
+  }
+
+  Widget _buildSpotifyBottomChrome(LuminaColors colors) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [
+            Colors.transparent,
+            colors.background.withValues(alpha: 0.92),
+            colors.background,
+          ],
+          stops: const [0.0, 0.38, 0.72],
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          const SizedBox(height: 16),
+          StreamBuilder<MediaItem?>(
+            stream: audioHandler.mediaItem,
+            builder: (context, snapshot) {
+              final item = snapshot.data;
+              if (item == null) return const SizedBox.shrink();
+              final songId = int.tryParse(item.id) ?? 0;
+              return LuminaMiniPlayer(
+                item: item,
+                audioHandler: audioHandler,
+                onTap: _showFullPlayer,
+                isFavorite: _favoriteIds.contains(songId),
+                onToggleFavorite: songId > 0
+                    ? () => _toggleFavorite(songId)
+                    : null,
+              );
+            },
+          ),
+          _buildBottomNavBar(),
+        ],
       ),
     );
   }
@@ -753,11 +807,15 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   Widget _buildPlaylistsTabContent() {
+    final motion = LuminaMotion.of(context);
     return AnimatedSwitcher(
-      duration: const Duration(milliseconds: 280),
-      switchInCurve: Curves.easeOutCubic,
-      switchOutCurve: Curves.easeInCubic,
+      duration: LuminaMotion.resolve(context, motion.medium),
+      switchInCurve: motion.emphasized,
+      switchOutCurve: motion.press,
       transitionBuilder: (child, animation) {
+        if (LuminaMotion.isReduced(context)) {
+          return FadeTransition(opacity: animation, child: child);
+        }
         final slide = Tween<Offset>(
           begin: const Offset(0.08, 0.0),
           end: Offset.zero,
@@ -782,17 +840,56 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   Widget _buildLibraryContent() {
     final displaySongs = _filteredSongs;
     final colors = LuminaColors.of(context);
-    return Container(
-      decoration: _buildBackgroundDecoration(),
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ColoredBox(
+      color: colors.background,
       child: SafeArea(
+        bottom: false,
         child: Column(
           children: [
-            _buildHeader(onRefresh: _refreshLibrary),
-            _buildSectionTitle('Tu Biblioteca', displaySongs.length),
+            _buildSpotifyTabHeader(
+              title: 'Tu biblioteca',
+              subtitle: '${displaySongs.length} canciones',
+              actions: [
+                if (displaySongs.isNotEmpty)
+                  IconButton(
+                    constraints: const BoxConstraints(
+                      minWidth: 48,
+                      minHeight: 48,
+                    ),
+                    onPressed: () {
+                      LuminaHaptics.fire(context, HapticEvent.commit);
+                      _playPlaylist(displaySongs, shuffle: true);
+                    },
+                    icon: Icon(
+                      Icons.shuffle_rounded,
+                      color: colors.textPrimary,
+                    ),
+                    tooltip: 'Reproducir en aleatorio',
+                  ),
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: () {
+                    LuminaHaptics.fire(context, HapticEvent.select);
+                    _refreshLibrary();
+                  },
+                  icon: Icon(
+                    Icons.refresh_rounded,
+                    color: colors.textSecondary,
+                  ),
+                  tooltip: 'Actualizar biblioteca',
+                ),
+              ],
+            ),
             _buildSearchBar(
               controller: _librarySearchController,
               query: _librarySearchQuery,
-              hintText: 'Buscar en tu biblioteca...',
+              hintText: 'Buscar canciones o artistas',
               onChanged: (value) {
                 if (value.isEmpty) {
                   _searchDebounce?.cancel();
@@ -836,20 +933,26 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                 );
               },
             ),
-            const SizedBox(height: 8),
             Expanded(
               child: RefreshIndicator(
                 onRefresh: _refreshLibrary,
-                color: const Color(0xFF4CAF50),
-                backgroundColor: Theme.of(context).colorScheme.surface,
+                color: colors.accent,
+                backgroundColor: colors.surfaceElevated,
                 child: _isLoading
-                    ? const Center(child: CircularProgressIndicator())
+                    ? Center(
+                        child: CircularProgressIndicator(
+                          color: colors.accent,
+                        ),
+                      )
                     : displaySongs.isEmpty
                     ? ListView(
                         key: const PageStorageKey('library_empty'),
+                        padding: EdgeInsetsDirectional.only(
+                          bottom: _listBottomClearance(context),
+                        ),
                         children: [
                           SizedBox(
-                            height: MediaQuery.of(context).size.height * 0.16,
+                            height: MediaQuery.sizeOf(context).height * 0.14,
                           ),
                           Center(
                             child: Padding(
@@ -864,7 +967,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                                         : _recentFilter != RecentAddedFilter.all
                                         ? Icons.schedule_rounded
                                         : Icons.search_off_rounded,
-                                    size: 56,
+                                    size: 52,
                                     color: _permissionDenied
                                         ? colors.accent
                                         : colors.textTertiary,
@@ -877,16 +980,14 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                                         ? 'Sin resultados para "${_librarySearchQuery.trim()}"'
                                         : _recentFilter != RecentAddedFilter.all
                                         ? 'No hay canciones añadidas en ${_recentFilter.label.toLowerCase()}'
-                                        : 'No se encontró música',
+                                        : 'No se encontró música en tu dispositivo',
                                     textAlign: TextAlign.center,
-                                    style: TextStyle(
+                                    style: textTheme.bodyLarge?.copyWith(
                                       color: colors.textSecondary,
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w500,
                                     ),
                                   ),
                                   if (_permissionDenied) ...[
-                                    const SizedBox(height: 16),
+                                    const SizedBox(height: 18),
                                     ElevatedButton.icon(
                                       onPressed: () {
                                         LuminaHaptics.fire(
@@ -933,9 +1034,14 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                                       style: ElevatedButton.styleFrom(
                                         backgroundColor: colors.accent,
                                         foregroundColor: colors.onAccent,
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 24,
+                                          vertical: 12,
+                                        ),
                                         shape: RoundedRectangleBorder(
-                                          borderRadius:
-                                              BorderRadius.circular(12),
+                                          borderRadius: BorderRadius.circular(
+                                            shapes.pill,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -957,9 +1063,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                                         },
                                         child: Text(
                                           'Ya concedí el permiso — Reintentar',
-                                          style: TextStyle(
+                                          style: textTheme.labelLarge?.copyWith(
                                             color: colors.accentInk,
-                                            fontWeight: FontWeight.w600,
                                           ),
                                         ),
                                       ),
@@ -967,8 +1072,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                                   ] else if (_recentFilter !=
                                           RecentAddedFilter.all &&
                                       _librarySearchQuery.trim().isEmpty) ...[
-                                    const SizedBox(height: 12),
-                                    TextButton.icon(
+                                    const SizedBox(height: 14),
+                                    OutlinedButton.icon(
                                       onPressed: () {
                                         LuminaHaptics.fire(
                                           context,
@@ -982,13 +1087,22 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                                       icon: Icon(
                                         Icons.library_music_rounded,
                                         size: 18,
-                                        color: colors.accent,
+                                        color: colors.textPrimary,
                                       ),
                                       label: Text(
                                         'Ver todas las canciones',
-                                        style: TextStyle(
-                                          color: colors.accent,
-                                          fontWeight: FontWeight.w700,
+                                        style: textTheme.labelLarge?.copyWith(
+                                          color: colors.textPrimary,
+                                        ),
+                                      ),
+                                      style: OutlinedButton.styleFrom(
+                                        side: BorderSide(
+                                          color: colors.borderMuted,
+                                        ),
+                                        shape: RoundedRectangleBorder(
+                                          borderRadius: BorderRadius.circular(
+                                            shapes.pill,
+                                          ),
                                         ),
                                       ),
                                     ),
@@ -998,19 +1112,18 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                             ),
                           ),
                         ],
-                    )
+                      )
                     : StreamBuilder<MediaItem?>(
                         stream: audioHandler.mediaItem,
                         builder: (context, mediaSnapshot) {
                           final playingId = mediaSnapshot.data?.id;
                           return ListView.builder(
                             key: const PageStorageKey('library_list'),
-                            itemExtent: 82.0,
+                            itemExtent: 64.0,
                             cacheExtent: 250,
-                            padding: const EdgeInsets.only(
-                              left: 20,
-                              right: 20,
-                              bottom: 95,
+                            padding: EdgeInsetsDirectional.only(
+                              top: 4,
+                              bottom: _listBottomClearance(context),
                             ),
                             itemCount: displaySongs.length,
                             itemBuilder: (context, index) {
@@ -1032,150 +1145,356 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     );
   }
 
-  BoxDecoration _buildBackgroundDecoration() {
-    return BoxDecoration(
-      color: LuminaColors.of(context).background,
-    );
-  }
-
   Widget _buildFavoritesContent() {
     final favorites = _favoriteSongs;
-    return Container(
-      decoration: _buildBackgroundDecoration(),
-      child: SafeArea(
-        child: Column(
-          children: [
-            _buildHeader(),
-            _buildSectionTitle('Favoritos', favorites.length),
-            _buildSearchBar(
-              controller: _favoritesSearchController,
-              query: _favoritesSearchQuery,
-              hintText: 'Buscar en favoritos...',
-              onChanged: (value) {
-                if (value.isEmpty) {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ColoredBox(
+      color: colors.background,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              colors.favoritesGradientTop,
+              colors.background,
+            ],
+            stops: const [0.0, 0.34],
+          ),
+        ),
+        child: SafeArea(
+          bottom: false,
+          child: Column(
+            children: [
+              Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 16, 16, 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Tus me gusta',
+                      style: textTheme.headlineMedium?.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            '${favorites.length} canciones',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        if (favorites.isNotEmpty) ...[
+                          IconButton(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: Icon(
+                              Icons.shuffle_rounded,
+                              color: colors.textSecondary,
+                              size: 26,
+                            ),
+                            tooltip: 'Reproducir en aleatorio',
+                            onPressed: () {
+                              LuminaHaptics.fire(context, HapticEvent.commit);
+                              _playPlaylist(favorites, shuffle: true);
+                            },
+                          ),
+                          const SizedBox(width: 4),
+                          _buildSpotifyPlayFab(
+                            size: 52,
+                            onTap: () {
+                              LuminaHaptics.fire(context, HapticEvent.commit);
+                              _playPlaylist(favorites, shuffle: false);
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              _buildSearchBar(
+                controller: _favoritesSearchController,
+                query: _favoritesSearchQuery,
+                hintText: 'Buscar en tus me gusta',
+                onChanged: (value) {
+                  if (value.isEmpty) {
+                    _searchDebounce?.cancel();
+                    setState(() {
+                      _favoritesSearchQuery = '';
+                      _recomputeFavoriteSongs();
+                    });
+                  } else {
+                    _scheduleSearchUpdate(() {
+                      _favoritesSearchQuery = value;
+                      _recomputeFavoriteSongs();
+                    });
+                  }
+                },
+                onClear: () {
                   _searchDebounce?.cancel();
+                  _favoritesSearchController.clear();
                   setState(() {
                     _favoritesSearchQuery = '';
                     _recomputeFavoriteSongs();
                   });
-                } else {
-                  _scheduleSearchUpdate(() {
-                    _favoritesSearchQuery = value;
-                    _recomputeFavoriteSongs();
-                  });
-                }
-              },
-              onClear: () {
-                _searchDebounce?.cancel();
-                _favoritesSearchController.clear();
-                setState(() {
-                  _favoritesSearchQuery = '';
-                  _recomputeFavoriteSongs();
-                });
-              },
-            ),
-            const SizedBox(height: 20),
-            Expanded(
-              child: favorites.isEmpty
-                  ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.favorite_border_rounded,
-                            size: 60,
-                            color: Colors.grey[800],
+                },
+              ),
+              Expanded(
+                child: favorites.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: EdgeInsetsDirectional.only(
+                            start: 32,
+                            end: 32,
+                            bottom: _listBottomClearance(context) * 0.5,
                           ),
-                          const SizedBox(height: 10),
-                          Text(
-                            _favoritesSearchQuery.trim().isEmpty
-                                ? "Aún no tienes favoritos"
-                                : "Sin resultados en favoritos",
-                            style: TextStyle(color: Colors.grey[600]),
+                          child: Column(
+                            mainAxisAlignment: MainAxisAlignment.center,
+                            children: [
+                              Container(
+                                width: 64,
+                                height: 64,
+                                decoration: BoxDecoration(
+                                  color: colors.surfaceHighest,
+                                  borderRadius: BorderRadius.circular(
+                                    shapes.artworkLarge,
+                                  ),
+                                ),
+                                child: Icon(
+                                  Icons.favorite_rounded,
+                                  size: 30,
+                                  color: colors.accent,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              Text(
+                                _favoritesSearchQuery.trim().isEmpty
+                                    ? 'Aún no tienes canciones favoritas'
+                                    : 'Sin resultados en Tus me gusta',
+                                textAlign: TextAlign.center,
+                                style: textTheme.titleMedium?.copyWith(
+                                  color: colors.textPrimary,
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                _favoritesSearchQuery.trim().isEmpty
+                                    ? 'Pulsa el corazón en cualquier canción para guardarla aquí.'
+                                    : 'Prueba con otro título o artista.',
+                                textAlign: TextAlign.center,
+                                style: textTheme.bodyMedium?.copyWith(
+                                  color: colors.textSecondary,
+                                ),
+                              ),
+                            ],
                           ),
-                        ],
+                        ),
+                      )
+                    : StreamBuilder<MediaItem?>(
+                        stream: audioHandler.mediaItem,
+                        builder: (context, mediaSnapshot) {
+                          final playingId = mediaSnapshot.data?.id;
+                          return ListView.builder(
+                            key: const PageStorageKey('favorites_list'),
+                            itemExtent: 64.0,
+                            cacheExtent: 250,
+                            padding: EdgeInsetsDirectional.only(
+                              top: 4,
+                              bottom: _listBottomClearance(context),
+                            ),
+                            itemCount: favorites.length,
+                            itemBuilder: (context, index) {
+                              final song = favorites[index];
+                              return _buildMusicCard(
+                                song,
+                                isSelected: playingId == '${song.id}',
+                                fromList: favorites,
+                              );
+                            },
+                          );
+                        },
                       ),
-                    )
-                  : StreamBuilder<MediaItem?>(
-                      stream: audioHandler.mediaItem,
-                      builder: (context, mediaSnapshot) {
-                        final playingId = mediaSnapshot.data?.id;
-                        return ListView.builder(
-                          key: const PageStorageKey('favorites_list'),
-                          itemExtent: 82.0,
-                          cacheExtent: 250,
-                          padding: const EdgeInsets.only(
-                            left: 20,
-                            right: 20,
-                            bottom: 95,
-                          ),
-                          itemCount: favorites.length,
-                          itemBuilder: (context, index) {
-                            final song = favorites[index];
-                            return _buildMusicCard(
-                              song,
-                              isSelected: playingId == '${song.id}',
-                              fromList: favorites,
-                            );
-                          },
-                        );
-                      },
-                    ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpotifyPlayFab({
+    required double size,
+    required VoidCallback onTap,
+  }) {
+    final colors = LuminaColors.of(context);
+    return Semantics(
+      button: true,
+      label: 'Reproducir',
+      child: Material(
+        color: colors.accent,
+        shape: const CircleBorder(),
+        elevation: 0,
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onTap,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              Icons.play_arrow_rounded,
+              color: colors.onAccent,
+              size: size * 0.56,
             ),
-          ],
+          ),
         ),
       ),
     );
   }
 
   Widget _buildPlaylistsContent() {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
     final filteredPlaylists = _filteredPlaylists;
 
-    return Container(
-      decoration: _buildBackgroundDecoration(),
+    return ColoredBox(
+      color: colors.background,
       child: SafeArea(
+        bottom: false,
         child: Column(
           children: [
-            _buildHeader(),
-            _buildPlaylistsHeader(isDark),
+            _buildSpotifyTabHeader(
+              title: 'Tus listas',
+              subtitle: '${_playlists.length} playlists',
+              actions: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(end: 8),
+                  child: FilledButton.icon(
+                    onPressed: () {
+                      LuminaHaptics.fire(context, HapticEvent.select);
+                      _openCreatePlaylist();
+                    },
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: Text(
+                      'Nueva',
+                      style: textTheme.labelLarge?.copyWith(
+                        color: colors.onAccent,
+                      ),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: colors.accent,
+                      foregroundColor: colors.onAccent,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(shapes.pill),
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
             _buildPlaylistSearchBar(),
             Expanded(
               child: _playlists.isEmpty
                   ? Center(
-                      child: Column(
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          Icon(
-                            Icons.playlist_add_rounded,
-                            size: 60,
-                            color: Colors.grey[800],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            "Crea tu primera lista",
-                            style: TextStyle(color: Colors.grey[600]),
-                          ),
-                        ],
+                      child: Padding(
+                        padding: EdgeInsetsDirectional.only(
+                          start: 32,
+                          end: 32,
+                          bottom: _listBottomClearance(context) * 0.5,
+                        ),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 64,
+                              height: 64,
+                              decoration: BoxDecoration(
+                                color: colors.surfaceHighest,
+                                borderRadius: BorderRadius.circular(
+                                  shapes.artworkLarge,
+                                ),
+                              ),
+                              child: Icon(
+                                Icons.queue_music_rounded,
+                                size: 32,
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'Crea tu primera playlist',
+                              style: textTheme.titleMedium?.copyWith(
+                                color: colors.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Organiza tus canciones favoritas por estado de ánimo o género.',
+                              textAlign: TextAlign.center,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.textSecondary,
+                              ),
+                            ),
+                            const SizedBox(height: 18),
+                            FilledButton.icon(
+                              onPressed: () {
+                                LuminaHaptics.fire(context, HapticEvent.select);
+                                _openCreatePlaylist();
+                              },
+                              icon: const Icon(Icons.add_rounded, size: 20),
+                              label: const Text('Nueva playlist'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colors.accent,
+                                foregroundColor: colors.onAccent,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    shapes.pill,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
                       ),
                     )
-                  : GridView.builder(
-                      key: const PageStorageKey('playlists_grid'),
-                      padding: const EdgeInsets.only(
-                        left: 20,
-                        right: 20,
-                        bottom: 95,
+                  : filteredPlaylists.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Sin resultados para "${_playlistSearchQuery.trim()}"',
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colors.textSecondary,
+                        ),
                       ),
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            crossAxisSpacing: 20,
-                            mainAxisSpacing: 25,
-                            childAspectRatio: 0.8,
-                          ),
+                    )
+                  : ListView.builder(
+                      key: const PageStorageKey('playlists_list'),
+                      itemExtent: 78.0,
+                      cacheExtent: 250,
+                      padding: EdgeInsetsDirectional.only(
+                        top: 4,
+                        bottom: _listBottomClearance(context),
+                      ),
                       itemCount: filteredPlaylists.length,
                       itemBuilder: (context, index) =>
-                          _buildPlaylistGridCard(filteredPlaylists[index]),
+                          _buildPlaylistListRow(filteredPlaylists[index]),
                     ),
             ),
           ],
@@ -1188,7 +1507,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     return _buildSearchBar(
       controller: _playlistSearchController,
       query: _playlistSearchQuery,
-      hintText: 'Buscar en mis listas...',
+      hintText: 'Buscar en tus listas',
       onChanged: (value) {
         if (value.isEmpty) {
           _searchDebounce?.cancel();
@@ -1214,159 +1533,225 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     );
   }
 
-  Widget _buildPlaylistGridCard(PlaylistModelCustom playlist) {
-    final colorScheme = Theme.of(context).colorScheme;
+  void _showPlaylistQuickMenu(PlaylistModelCustom playlist) {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
 
-    return GestureDetector(
-      onTap: () => setState(() => _selectedPlaylist = playlist),
-      onLongPress: () {
-        showModalBottomSheet(
-          context: context,
-          builder: (context) => SafeArea(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.edit_rounded),
-                  title: const Text('Editar'),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _openEditPlaylist(playlist);
-                  },
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(shapes.sheet)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Container(
+                width: 36,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: colors.borderMuted,
+                  borderRadius: BorderRadius.circular(shapes.pill),
                 ),
-                ListTile(
-                  leading: const Icon(Icons.delete_rounded, color: Colors.red),
-                  title: const Text(
-                    'Eliminar',
-                    style: TextStyle(color: Colors.red),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                leading: Icon(
+                  Icons.image_outlined,
+                  color: colors.textSecondary,
+                ),
+                title: Text(
+                  'Cambiar portada',
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: colors.textPrimary,
                   ),
-                  onTap: () {
-                    Navigator.pop(context);
-                    _deletePlaylist(playlist);
-                  },
                 ),
-              ],
-            ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _changePlaylistCover(playlist);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.edit_outlined,
+                  color: colors.textSecondary,
+                ),
+                title: Text(
+                  'Editar lista',
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _openEditPlaylist(playlist);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.drive_file_rename_outline_rounded,
+                  color: colors.textSecondary,
+                ),
+                title: Text(
+                  'Renombrar lista',
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _renamePlaylist(playlist);
+                },
+              ),
+              ListTile(
+                leading: Icon(
+                  Icons.delete_outline_rounded,
+                  color: colors.error,
+                ),
+                title: Text(
+                  'Eliminar lista',
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: colors.error,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  _deletePlaylist(playlist);
+                },
+              ),
+            ],
           ),
-        );
-      },
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            child: AspectRatio(
-              aspectRatio: 1,
-              child: _buildLargePlaylistCover(playlist),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Text(
-            playlist.name,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              fontSize: 16,
-              color: colorScheme.onSurface,
-            ),
-          ),
-          Text(
-            '${playlist.songs.length} canciones',
-            style: TextStyle(
-              fontSize: 13,
-              color: colorScheme.onSurface.withValues(alpha: 0.5),
-            ),
-          ),
-        ],
+        ),
       ),
     );
   }
 
-  Widget _buildLargePlaylistCover(PlaylistModelCustom playlist) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final borderRadius = BorderRadius.circular(30);
+  /// Fila de playlist estilo Spotify Library (`64x64`, `shapes.artworkSmall`).
+  Widget _buildPlaylistListRow(PlaylistModelCustom playlist) {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: () {
+          LuminaHaptics.fire(context, HapticEvent.select);
+          setState(() => _selectedPlaylist = playlist);
+        },
+        onLongPress: () => _showPlaylistQuickMenu(playlist),
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 7, 4, 7),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 64,
+                height: 64,
+                child: _buildLargePlaylistCover(
+                  playlist,
+                  radius: shapes.artworkSmall,
+                ),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      playlist.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Playlist • ${playlist.songs.length} canciones',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  color: colors.textSecondary,
+                  size: 20,
+                ),
+                tooltip: 'Opciones de playlist',
+                onPressed: () => _showPlaylistQuickMenu(playlist),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLargePlaylistCover(
+    PlaylistModelCustom playlist, {
+    double? radius,
+  }) {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final resolvedRadius = radius ?? shapes.artworkLarge;
+    final borderRadius = BorderRadius.circular(resolvedRadius);
 
     Widget buildFallbackCover() {
       if (playlist.songs.isEmpty) {
         return Container(
           decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1A1A1A) : Colors.grey[200],
+            color: colors.surfaceHighest,
             borderRadius: borderRadius,
           ),
           child: Icon(
             Icons.music_note_rounded,
-            size: 50,
-            color: colorScheme.primary.withValues(alpha: 0.5),
+            size: 32,
+            color: colors.textSecondary,
           ),
         );
       }
 
-      if (playlist.songs.length == 1 ||
-          playlist.name.toLowerCase().contains("favoritos")) {
+      if (playlist.songs.length < 4 ||
+          playlist.name.toLowerCase().contains('favoritos')) {
         return CachedArtwork(
           songId: playlist.songs[0].id,
-          borderRadius: 24,
-          size: 250,
+          borderRadius: resolvedRadius,
+          size: 300,
         );
       }
 
-      return Container(
-        decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF1A1A1A) : Colors.grey[200],
-          borderRadius: borderRadius,
-        ),
-        padding: const EdgeInsets.all(6),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: GridView.builder(
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 2,
-              crossAxisSpacing: 6,
-              mainAxisSpacing: 6,
-            ),
-            itemCount: 4,
-            itemBuilder: (context, i) {
-              if (i < playlist.songs.length) {
-                if (i == 3 && playlist.songs.length > 4) {
-                  return Container(
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF252A34),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Center(
-                      child: Text(
-                        '+${playlist.songs.length - 3}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 16,
-                        ),
-                      ),
-                    ),
-                  );
-                }
-                return CachedArtwork(
-                  songId: playlist.songs[i].id,
-                  borderRadius: 10,
-                  size: 150,
-                );
-              }
-              return Container(
-                decoration: BoxDecoration(
-                  color: const Color(0xFF252A34).withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-              );
-            },
+      return ClipRRect(
+        borderRadius: borderRadius,
+        child: GridView.builder(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.zero,
+          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+            crossAxisCount: 2,
+          ),
+          itemCount: 4,
+          itemBuilder: (context, i) => CachedArtwork(
+            songId: playlist.songs[i].id,
+            borderRadius: 0,
+            size: 160,
           ),
         ),
       );
     }
 
-    // Sin I/O síncrono (`existsSync`) en build(); decodificación acotada a 420 px
-    // y fallback automático si el archivo dejó de existir.
     if (playlist.coverPath != null && playlist.coverPath!.isNotEmpty) {
       return ClipRRect(
         borderRadius: borderRadius,
@@ -1394,401 +1779,230 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     return '$minutes min $seconds s';
   }
 
-  Widget _buildHeaderCollage(PlaylistModelCustom playlist) {
-    Widget buildFallbackCollage() {
-      if (playlist.songs.isEmpty) return Container(color: Colors.grey[900]);
+  Widget _buildPlaylistDetailView(PlaylistModelCustom playlist) {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final durationText = _getPlaylistDuration(playlist.songs);
 
-      return GridView.builder(
-        physics: const NeverScrollableScrollPhysics(),
-        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-          crossAxisCount: 2,
-        ),
-        itemCount: min(playlist.songs.length, 4),
-        itemBuilder: (context, i) => CachedArtwork(
-          songId: playlist.songs[i].id,
-          borderRadius: 0,
-          size: 150,
-        ),
-      );
-    }
-
-    if (playlist.coverPath != null && playlist.coverPath!.isNotEmpty) {
-      return Image.file(
-        File(playlist.coverPath!),
-        fit: BoxFit.cover,
-        width: double.infinity,
-        height: double.infinity,
-        cacheWidth: 720,
-        cacheHeight: 720,
-        gaplessPlayback: true,
-        errorBuilder: (_, _, _) => buildFallbackCollage(),
-      );
-    }
-
-    return buildFallbackCollage();
-  }
-
-  Widget _buildCircleButton({
-    required IconData icon,
-    required VoidCallback onTap,
-    double size = 50,
-    bool isPrimary = false,
-  }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        width: size,
-        height: size,
+    return ColoredBox(
+      color: colors.background,
+      child: DecoratedBox(
         decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          color: isPrimary
-              ? const Color(0xFF4CAF50)
-              : Colors.white.withValues(alpha: 0.1),
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              colors.backdropTop,
+              colors.background,
+            ],
+            stops: const [0.0, 0.48],
+          ),
         ),
-        child: Icon(icon, color: Colors.white, size: size * 0.5),
-      ),
-    );
-  }
-
-  Widget _buildSongListItem(
-    SongModel song,
-    List<SongModel> list, {
-    bool isSelected = false,
-    PlaylistModelCustom? playlist,
-  }) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isFavorite = _favoriteIds.contains(song.id);
-
-    return Container(
-      height: 72,
-      margin: const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-      decoration: BoxDecoration(
-        color: isSelected
-            ? const Color(0xFF4CAF50).withValues(alpha: 0.15)
-            : Colors.transparent,
-        borderRadius: BorderRadius.circular(12),
-      ),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-        child: Row(
-          children: [
-            CachedArtwork(
-              songId: song.id,
-              width: 55,
-              height: 55,
-              borderRadius: 12,
-              size: 150,
-            ),
-            const SizedBox(width: 15),
-            Expanded(
-              child: InkWell(
-                onTap: () => _playSong(song, fromList: list),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      _getSongTitle(song),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 16,
-                        color: isSelected
-                            ? const Color(0xFF4CAF50)
-                            : colorScheme.onSurface,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      _getSongArtist(song),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        color: colorScheme.onSurface.withValues(alpha: 0.6),
-                        fontSize: 13,
-                      ),
-                    ),
-                  ],
+        child: CustomScrollView(
+          slivers: [
+            SliverAppBar(
+              backgroundColor: Colors.transparent,
+              surfaceTintColor: Colors.transparent,
+              elevation: 0,
+              pinned: true,
+              leading: IconButton(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Icon(
+                  Icons.arrow_back_rounded,
+                  color: colors.textPrimary,
                 ),
+                tooltip: 'Volver a listas',
+                onPressed: () => setState(() => _selectedPlaylist = null),
               ),
-            ),
-            Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
+              actions: [
                 IconButton(
-                  icon: Icon(
-                    isFavorite ? Icons.favorite : Icons.favorite_border,
-                    color: isFavorite
-                        ? const Color(0xFF4CAF50)
-                        : colorScheme.onSurface.withValues(alpha: 0.5),
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
                   ),
-                  onPressed: () => _toggleFavorite(song.id),
-                ),
-                IconButton(
                   icon: Icon(
                     Icons.more_vert_rounded,
-                    color: colorScheme.onSurface.withValues(alpha: 0.5),
+                    color: colors.textPrimary,
                   ),
-                  onPressed: () =>
-                      _showSongOptions(context, song, playlist: playlist),
+                  tooltip: 'Más opciones',
+                  onPressed: () => _showPlaylistQuickMenu(playlist),
                 ),
               ],
             ),
-          ],
-        ),
-      ),
-    );
-  }
-
-
-  Widget _buildPlaylistDetailView(PlaylistModelCustom playlist) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final durationText = _getPlaylistDuration(playlist.songs);
-
-    return Container(
-      color: isDark ? const Color(0xFF0A0A0A) : Colors.white,
-      child: Stack(
-        children: [
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 400,
-            child: _buildHeaderCollage(playlist),
-          ),
-          Positioned(
-            top: 0,
-            left: 0,
-            right: 0,
-            height: 400,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    isDark
-                        ? const Color(0xFF0A0A0A).withValues(alpha: 0.72)
-                        : Colors.white.withValues(alpha: 0.72),
-                    isDark ? const Color(0xFF0A0A0A) : Colors.white,
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 220,
+                        height: 220,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            shapes.artworkLarge,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: colors.shadow,
+                              blurRadius: 24,
+                              offset: const Offset(0, 12),
+                            ),
+                          ],
+                        ),
+                        child: _buildLargePlaylistCover(
+                          playlist,
+                          radius: shapes.artworkLarge,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Text(
+                      playlist.name,
+                      style: textTheme.headlineMedium?.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      '${playlist.songs.length} canciones • $durationText',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          icon: Icon(
+                            Icons.add_circle_outline_rounded,
+                            color: colors.textSecondary,
+                            size: 26,
+                          ),
+                          tooltip: 'Añadir canciones',
+                          onPressed: () => _openAddSongsToPlaylist(playlist),
+                        ),
+                        IconButton(
+                          constraints: const BoxConstraints(
+                            minWidth: 48,
+                            minHeight: 48,
+                          ),
+                          icon: Icon(
+                            Icons.edit_outlined,
+                            color: colors.textSecondary,
+                            size: 24,
+                          ),
+                          tooltip: 'Editar lista',
+                          onPressed: () => _showEditPlaylistDialog(playlist),
+                        ),
+                        const Spacer(),
+                        if (playlist.songs.isNotEmpty) ...[
+                          IconButton(
+                            constraints: const BoxConstraints(
+                              minWidth: 48,
+                              minHeight: 48,
+                            ),
+                            icon: Icon(
+                              Icons.shuffle_rounded,
+                              color: colors.textSecondary,
+                              size: 26,
+                            ),
+                            tooltip: 'Reproducir en aleatorio',
+                            onPressed: () {
+                              LuminaHaptics.fire(context, HapticEvent.commit);
+                              _playPlaylist(playlist.songs, shuffle: true);
+                            },
+                          ),
+                          const SizedBox(width: 6),
+                          _buildSpotifyPlayFab(
+                            size: 56,
+                            onTap: () {
+                              LuminaHaptics.fire(context, HapticEvent.commit);
+                              _playPlaylist(playlist.songs, shuffle: false);
+                            },
+                          ),
+                        ],
+                      ],
+                    ),
                   ],
-                  stops: const [0.0, 0.9],
                 ),
               ),
             ),
-          ),
-          CustomScrollView(
-            slivers: [
-              SliverAppBar(
-                backgroundColor: Colors.transparent,
-                elevation: 0,
-                pinned: true,
-                leading: IconButton(
-                  icon: const Icon(Icons.arrow_back_ios_new_rounded),
-                  onPressed: () => setState(() => _selectedPlaylist = null),
-                ),
-                actions: [
-                  Padding(
-                    padding: const EdgeInsets.only(
-                      right: 15,
-                      top: 8,
-                      bottom: 8,
-                    ),
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.black26,
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: const Color(0xFF4CAF50),
-                          width: 2,
-                        ),
-                      ),
-                      child: IconButton(
-                        icon: const Icon(
-                          Icons.more_vert_rounded,
-                          color: Colors.white,
-                        ),
-                        onPressed: () {
-                          showModalBottomSheet(
-                            context: context,
-                            builder: (context) => SafeArea(
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  ListTile(
-                                    leading: const Icon(Icons.image_rounded),
-                                    title: const Text('Cambiar portada'),
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      _changePlaylistCover(playlist);
-                                    },
-                                  ),
-                                  ListTile(
-                                    leading: const Icon(Icons.edit_rounded),
-                                    title: const Text('Renombrar lista'),
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      _renamePlaylist(playlist);
-                                    },
-                                  ),
-                                  ListTile(
-                                    leading: const Icon(
-                                      Icons.delete_rounded,
-                                      color: Colors.red,
-                                    ),
-                                    title: const Text(
-                                      'Eliminar lista',
-                                      style: TextStyle(color: Colors.red),
-                                    ),
-                                    onTap: () {
-                                      Navigator.pop(context);
-                                      _deletePlaylist(playlist);
-                                    },
-                                  ),
-                                ],
+            StreamBuilder<MediaItem?>(
+              stream: audioHandler.mediaItem,
+              builder: (context, mediaSnapshot) {
+                final playingId = mediaSnapshot.data?.id;
+                if (playlist.songs.isEmpty) {
+                  return SliverToBoxAdapter(
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: 32),
+                      child: Center(
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Icon(
+                              Icons.music_note_rounded,
+                              size: 48,
+                              color: colors.textTertiary,
+                            ),
+                            const SizedBox(height: 12),
+                            Text(
+                              'Esta playlist aún no tiene canciones',
+                              style: textTheme.bodyLarge?.copyWith(
+                                color: colors.textSecondary,
                               ),
                             ),
-                          );
-                        },
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 25),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const SizedBox(height: 100),
-                      Text(
-                        playlist.name,
-                        style: const TextStyle(
-                          fontSize: 42,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -1,
-                          shadows: [
-                            Shadow(
-                              offset: Offset(0, 2),
-                              blurRadius: 10,
-                              color: Colors.black45,
+                            const SizedBox(height: 16),
+                            FilledButton.icon(
+                              onPressed: () =>
+                                  _openAddSongsToPlaylist(playlist),
+                              icon: const Icon(Icons.add_rounded, size: 20),
+                              label: const Text('Añadir canciones'),
+                              style: FilledButton.styleFrom(
+                                backgroundColor: colors.accent,
+                                foregroundColor: colors.onAccent,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 22,
+                                  vertical: 12,
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(
+                                    shapes.pill,
+                                  ),
+                                ),
+                              ),
                             ),
                           ],
                         ),
                       ),
-                      Text(
-                        '${playlist.songs.length} canciones • $durationText',
-                        style: TextStyle(
-                          fontSize: 16,
-                          color: colorScheme.onSurface.withValues(alpha: 0.8),
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                      const SizedBox(height: 25),
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.end,
-                        children: [
-                          _buildCircleButton(
-                            icon: Icons.edit_rounded,
-                            onTap: () => _showEditPlaylistDialog(playlist),
-                            size: 45,
-                          ),
-                          const SizedBox(width: 12),
-                          _buildCircleButton(
-                            icon: Icons.add_rounded,
-                            onTap: () => _openAddSongsToPlaylist(playlist),
-                            size: 45,
-                          ),
-                          const SizedBox(width: 15),
-                          _buildCircleButton(
-                            icon: Icons.shuffle_rounded,
-                            onTap: () =>
-                                _playPlaylist(playlist.songs, shuffle: true),
-                            size: 55,
-                          ),
-                          const SizedBox(width: 15),
-                          _buildCircleButton(
-                            icon: Icons.play_arrow_rounded,
-                            onTap: () =>
-                                _playPlaylist(playlist.songs, shuffle: false),
-                            size: 75,
-                            isPrimary: true,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 30),
-                    ],
-                  ),
-                ),
-              ),
-              StreamBuilder<MediaItem?>(
-                stream: audioHandler.mediaItem,
-                builder: (context, mediaSnapshot) {
-                  final playingId = mediaSnapshot.data?.id;
-                  if (playlist.songs.isEmpty) {
-                    return SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(top: 40),
-                        child: Center(
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.music_note_rounded,
-                                size: 50,
-                                color: colorScheme.onSurface
-                                    .withValues(alpha: 0.3),
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                'Esta lista no tiene canciones',
-                                style: TextStyle(
-                                  color: colorScheme.onSurface
-                                      .withValues(alpha: 0.5),
-                                  fontSize: 16,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              ElevatedButton.icon(
-                                onPressed: () =>
-                                    _openAddSongsToPlaylist(playlist),
-                                icon: const Icon(Icons.add_rounded),
-                                label: const Text('Añadir canciones'),
-                                style: ElevatedButton.styleFrom(
-                                  backgroundColor: const Color(0xFF4CAF50),
-                                  foregroundColor: Colors.white,
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  }
-                  return SliverFixedExtentList(
-                    itemExtent: 80.0,
-                    delegate: SliverChildBuilderDelegate((context, index) {
-                      final song = playlist.songs[index];
-                      return _buildSongListItem(
-                        song,
-                        playlist.songs,
-                        isSelected: playingId == '${song.id}',
-                        playlist: playlist,
-                      );
-                    }, childCount: playlist.songs.length),
+                    ),
                   );
-                },
-              ),
-              const SliverToBoxAdapter(child: SizedBox(height: 120)),
-            ],
-          ),
-        ],
+                }
+                return SliverFixedExtentList(
+                  itemExtent: 64.0,
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    final song = playlist.songs[index];
+                    return _buildMusicCard(
+                      song,
+                      isSelected: playingId == '${song.id}',
+                      fromList: playlist.songs,
+                      playlist: playlist,
+                    );
+                  }, childCount: playlist.songs.length),
+                );
+              },
+            ),
+            SliverToBoxAdapter(
+              child: SizedBox(height: _listBottomClearance(context)),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -1797,7 +2011,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     List<TextEditingController> controllers,
   ) {
     unawaited(
-      Future<void>.delayed(const Duration(milliseconds: 350), () {
+      Future<void>.delayed(LuminaMotion.standardSet.long, () {
         for (final c in controllers) {
           c.dispose();
         }
@@ -1871,10 +2085,10 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   /// Construye una miniatura 2×2 con dimensiones explícitas para funcionar
-  /// correctamente dentro de un AlertDialog (que no provee restricciones
-  /// de tamaño a GridView).
-  Widget _buildDialogCollage(PlaylistModelCustom playlist, bool isDark) {
-    // Tamaño de cada celda: 110px total - 4px padding*2 - 3px gap = 99px / 2 ≈ 49px
+  /// correctamente dentro de un AlertDialog.
+  Widget _buildDialogCollage(PlaylistModelCustom playlist) {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
     const double cellSize = 49.0;
     const double gap = 3.0;
 
@@ -1884,7 +2098,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
           songId: playlist.songs[i].id,
           width: cellSize,
           height: cellSize,
-          borderRadius: 4,
+          borderRadius: shapes.artworkSmall,
           size: 100,
         );
       }
@@ -1892,8 +2106,8 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         width: cellSize,
         height: cellSize,
         decoration: BoxDecoration(
-          color: const Color(0xFF252A34).withValues(alpha: 0.5),
-          borderRadius: BorderRadius.circular(4),
+          color: colors.surfaceHighest,
+          borderRadius: BorderRadius.circular(shapes.artworkSmall),
         ),
       );
     }
@@ -1919,33 +2133,36 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
 
   void _showEditPlaylistDialog(PlaylistModelCustom playlist) {
     final nameController = TextEditingController(text: playlist.name);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
     String? localCoverPath = playlist.coverPath;
     final ImagePicker picker = ImagePicker();
 
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => StatefulBuilder(
-        builder: (context, setDialogState) {
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (dialogContext, setDialogState) {
           return AlertDialog(
-            backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+            backgroundColor: colors.surfaceElevated,
             shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(20),
+              borderRadius: BorderRadius.circular(shapes.sheet),
             ),
-            title: const Row(
+            title: Row(
               children: [
-                Icon(Icons.edit_rounded, color: Color(0xFF4CAF50), size: 22),
-                SizedBox(width: 8),
+                Icon(Icons.edit_rounded, color: colors.accent, size: 22),
+                const SizedBox(width: 8),
                 Text(
                   'Editar lista',
-                  style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+                  style: textTheme.titleMedium?.copyWith(
+                    color: colors.textPrimary,
+                  ),
                 ),
               ],
             ),
             content: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                // --- Selector de portada ---
                 Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -1966,14 +2183,17 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                             width: 110,
                             height: 110,
                             decoration: BoxDecoration(
-                              color: isDark
-                                  ? const Color(0xFF1A1A1A)
-                                  : Colors.grey[200],
-                              borderRadius: BorderRadius.circular(12),
+                              color: colors.surfaceHighest,
+                              borderRadius: BorderRadius.circular(
+                                shapes.artworkLarge,
+                              ),
                             ),
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(12),
-                              child: localCoverPath != null &&
+                              borderRadius: BorderRadius.circular(
+                                shapes.artworkLarge,
+                              ),
+                              child:
+                                  localCoverPath != null &&
                                       localCoverPath!.isNotEmpty
                                   ? Image.file(
                                       File(localCoverPath!),
@@ -1988,27 +2208,19 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                                           ? Icon(
                                               Icons.music_note_rounded,
                                               size: 44,
-                                              color: const Color(
-                                                0xFF4CAF50,
-                                              ).withValues(alpha: 0.6),
+                                              color: colors.textSecondary,
                                             )
-                                          : _buildDialogCollage(
-                                              playlist,
-                                              isDark,
-                                            ),
+                                          : _buildDialogCollage(playlist),
                                     )
                                   : playlist.songs.isEmpty
                                   ? Icon(
                                       Icons.music_note_rounded,
                                       size: 44,
-                                      color: const Color(
-                                        0xFF4CAF50,
-                                      ).withValues(alpha: 0.6),
+                                      color: colors.textSecondary,
                                     )
-                                  : _buildDialogCollage(playlist, isDark),
+                                  : _buildDialogCollage(playlist),
                             ),
                           ),
-                          // Badge de cámara
                           Positioned(
                             bottom: -6,
                             right: -6,
@@ -2016,19 +2228,19 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                               width: 28,
                               height: 28,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF4CAF50),
-                                borderRadius: BorderRadius.circular(8),
+                                color: colors.accent,
+                                shape: BoxShape.circle,
                                 boxShadow: [
                                   BoxShadow(
-                                    color: Colors.black.withValues(alpha: 0.3),
-                                    blurRadius: 4,
+                                    color: colors.shadow,
+                                    blurRadius: 6,
                                   ),
                                 ],
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.camera_alt_rounded,
-                                color: Colors.white,
-                                size: 16,
+                                color: colors.onAccent,
+                                size: 15,
                               ),
                             ),
                           ),
@@ -2036,43 +2248,37 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Añadir portada',
-                      style: TextStyle(
-                        color: Color(0xFF4CAF50),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                    Text(
+                      'Cambiar portada',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: colors.accentInk,
                       ),
                     ),
                   ],
                 ),
                 const SizedBox(height: 18),
-                // --- Campo de nombre ---
                 TextField(
                   controller: nameController,
                   autofocus: false,
-                  style: TextStyle(
-                    color: isDark ? Colors.white : Colors.black87,
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: colors.textPrimary,
                   ),
                   decoration: InputDecoration(
                     labelText: 'Nombre de la lista',
-                    labelStyle: const TextStyle(color: Color(0xFF4CAF50)),
-                    prefixIcon: const Icon(
-                      Icons.playlist_play_rounded,
-                      color: Color(0xFF4CAF50),
+                    labelStyle: textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                    prefixIcon: Icon(
+                      Icons.queue_music_rounded,
+                      color: colors.accent,
                     ),
                     enabledBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: BorderSide(
-                        color: Colors.grey.withValues(alpha: 0.4),
-                      ),
+                      borderRadius: BorderRadius.circular(shapes.field),
+                      borderSide: BorderSide(color: colors.hairline),
                     ),
                     focusedBorder: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                      borderSide: const BorderSide(
-                        color: Color(0xFF4CAF50),
-                        width: 2,
-                      ),
+                      borderRadius: BorderRadius.circular(shapes.field),
+                      borderSide: BorderSide(color: colors.accent, width: 2),
                     ),
                   ),
                 ),
@@ -2080,16 +2286,29 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
             ),
             actions: [
               TextButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('CANCELAR'),
+                onPressed: () => Navigator.pop(dialogContext),
+                child: Text(
+                  'Cancelar',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                ),
               ),
-              TextButton(
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.accent,
+                  foregroundColor: colors.onAccent,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(shapes.pill),
+                  ),
+                ),
                 onPressed: () {
                   final newName = nameController.text.trim();
-                  Navigator.pop(context);
+                  Navigator.pop(dialogContext);
                   setState(() {
-                    final index =
-                        _playlists.indexWhere((p) => p.id == playlist.id);
+                    final index = _playlists.indexWhere(
+                      (p) => p.id == playlist.id,
+                    );
                     if (index != -1) {
                       _playlists[index] = PlaylistModelCustom(
                         id: playlist.id,
@@ -2105,13 +2324,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                   });
                   _savePlaylists();
                 },
-                child: const Text(
-                  'GUARDAR',
-                  style: TextStyle(
-                    color: Color(0xFF4CAF50),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+                child: const Text('Guardar'),
               ),
             ],
           );
@@ -2190,15 +2403,22 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   void _deletePlaylist(PlaylistModelCustom playlist) {
-    showDialog(
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (dialogContext) => AlertDialog(
         title: const Text('Eliminar lista'),
         content: Text('¿Seguro que quieres eliminar "${playlist.name}"?'),
         actions: [
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('CANCELAR'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              'Cancelar',
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
           ),
           TextButton(
             onPressed: () {
@@ -2210,9 +2430,12 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                 _recomputeFilteredPlaylists();
               });
               _savePlaylists();
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
             },
-            child: const Text('ELIMINAR', style: TextStyle(color: Colors.red)),
+            child: Text(
+              'Eliminar',
+              style: textTheme.labelLarge?.copyWith(color: colors.error),
+            ),
           ),
         ],
       ),
@@ -2220,25 +2443,33 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   void _removeSongFromPlaylist(SongModel song, PlaylistModelCustom playlist) {
-    showDialog(
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Eliminar de la playlist'),
+        title: const Text('Quitar de la playlist'),
         content: Text(
           '¿Deseas quitar "${_getSongTitle(song)}" de "${playlist.name}"?',
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('CANCELAR'),
+            child: Text(
+              'Cancelar',
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
           ),
           TextButton(
             onPressed: () {
               Navigator.pop(dialogContext);
               setState(() {
                 playlist.songs.removeWhere((s) => s.id == song.id);
-                final pIndex =
-                    _playlists.indexWhere((p) => p.id == playlist.id);
+                final pIndex = _playlists.indexWhere(
+                  (p) => p.id == playlist.id,
+                );
                 if (pIndex != -1 && !identical(_playlists[pIndex], playlist)) {
                   _playlists[pIndex].songs.removeWhere((s) => s.id == song.id);
                 }
@@ -2251,15 +2482,14 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                     content: Text(
                       '"${_getSongTitle(song)}" eliminada de "${playlist.name}"',
                     ),
-                    behavior: SnackBarBehavior.floating,
-                    backgroundColor: Colors.redAccent,
+                    backgroundColor: colors.surfaceElevated,
                   ),
                 );
               }
             },
-            child: const Text(
-              'ELIMINAR',
-              style: TextStyle(color: Colors.red, fontWeight: FontWeight.bold),
+            child: Text(
+              'Quitar',
+              style: textTheme.labelLarge?.copyWith(color: colors.error),
             ),
           ),
         ],
@@ -2267,43 +2497,46 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     );
   }
 
+  Widget _buildSettingsGroupHeader(String title) {
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 20, 16, 6),
+      child: Text(
+        title,
+        style: textTheme.titleSmall?.copyWith(color: colors.textPrimary),
+      ),
+    );
+  }
+
   Widget _buildSettingsContent() {
-    return Container(
-      decoration: _buildBackgroundDecoration(),
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return ColoredBox(
+      color: colors.background,
       child: SafeArea(
+        bottom: false,
         child: Column(
           children: [
-            _buildHeader(),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-              child: Row(
-                children: [
-                  Text(
-                    'Ajustes',
-                    style: TextStyle(
-                      fontSize: 22,
-                      fontWeight: FontWeight.bold,
-                      color: Theme.of(context).colorScheme.onSurface,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 20),
+            _buildSpotifyTabHeader(title: 'Ajustes'),
             Expanded(
               child: ListView(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
+                padding: EdgeInsetsDirectional.only(
+                  bottom: _listBottomClearance(context),
+                ),
                 children: [
+                  _buildSettingsGroupHeader('Apariencia'),
                   _buildSettingTile(
-                    icon: Icons.dark_mode_rounded,
+                    icon: Icons.dark_mode_outlined,
                     title: 'Modo Oscuro',
+                    subtitle: 'Interfaz oscura optimizada para escucha nocturna',
                     trailing: Switch(
                       value: Theme.of(context).brightness == Brightness.dark,
                       onChanged: (value) {
                         LuminaHaptics.fire(context, HapticEvent.select);
                         widget.onThemeChanged(value);
                       },
-                      activeThumbColor: LuminaColors.of(context).accent,
                     ),
                   ),
                   ValueListenableBuilder<PlayerBackgroundStyle>(
@@ -2315,7 +2548,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                         subtitle: '${style.label} — ${style.description}',
                         trailing: Icon(
                           Icons.chevron_right_rounded,
-                          color: LuminaColors.of(context).textTertiary,
+                          color: colors.textTertiary,
                         ),
                         onTap: () => _showBackgroundStylePicker(context),
                       );
@@ -2337,13 +2570,16 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                               LuminaHaptics.fire(context, HapticEvent.select);
                             }
                           },
-                          activeThumbColor: LuminaColors.of(context).accent,
                         ),
                       );
                     },
                   ),
+                  Divider(color: colors.hairline),
+                  _buildSettingsGroupHeader('Reproducción y audio'),
                   const CrossfadeSettingsTile(),
                   const EqualizerSettingsTile(),
+                  Divider(color: colors.hairline),
+                  _buildSettingsGroupHeader('Biblioteca'),
                   ValueListenableBuilder<MinDurationFilter>(
                     valueListenable: LibraryFilterSettings.instance.minDuration,
                     builder: (context, minDur, _) {
@@ -2353,7 +2589,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                         subtitle: '${minDur.label} — ${minDur.description}',
                         trailing: Icon(
                           Icons.chevron_right_rounded,
-                          color: LuminaColors.of(context).textTertiary,
+                          color: colors.textTertiary,
                         ),
                         onTap: () => MinDurationFilterSheet.show(
                           context,
@@ -2377,7 +2613,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                             '${folders.length} regla(s) activa(s) (ej. WhatsApp, Tonos)',
                         trailing: Icon(
                           Icons.chevron_right_rounded,
-                          color: LuminaColors.of(context).textTertiary,
+                          color: colors.textTertiary,
                         ),
                         onTap: () => BlacklistFoldersSheet.show(
                           context,
@@ -2391,6 +2627,25 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                       );
                     },
                   ),
+                  if (_hiddenSongIds.isNotEmpty)
+                    _buildSettingTile(
+                      icon: Icons.visibility_outlined,
+                      title: 'Restaurar canciones ocultas',
+                      subtitle:
+                          '${_hiddenSongIds.length} canción(es) oculta(s) de la biblioteca',
+                      trailing: TextButton(
+                        onPressed: _restoreHiddenSongs,
+                        child: Text(
+                          'Restaurar',
+                          style: textTheme.labelLarge?.copyWith(
+                            color: colors.accentInk,
+                          ),
+                        ),
+                      ),
+                      onTap: _restoreHiddenSongs,
+                    ),
+                  Divider(color: colors.hairline),
+                  _buildSettingsGroupHeader('Acerca de'),
                   _buildSettingTile(
                     icon: Icons.system_update_rounded,
                     title: 'Buscar Actualizaciones',
@@ -2402,69 +2657,42 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                             child: CircularProgressIndicator(
                               strokeWidth: 2,
                               valueColor: AlwaysStoppedAnimation<Color>(
-                                LuminaColors.of(context).accent,
+                                colors.accent,
                               ),
                             ),
                           )
                         : Icon(
                             Icons.cloud_download_outlined,
-                            color: LuminaColors.of(context).textTertiary,
+                            color: colors.textTertiary,
                           ),
                     onTap: _comprobandoActualizacion
                         ? null
                         : _verificarActualizacionManual,
                   ),
-                  if (_hiddenSongIds.isNotEmpty)
-                    _buildSettingTile(
-                      icon: Icons.visibility_rounded,
-                      title: 'Restaurar canciones ocultas',
-                      subtitle:
-                          '${_hiddenSongIds.length} canción(es) oculta(s) de la biblioteca',
-                      trailing: TextButton(
-                        onPressed: _restoreHiddenSongs,
-                        child: const Text(
-                          'RESTAURAR',
-                          style: TextStyle(
-                            color: Color(0xFF4CAF50),
-                            fontWeight: FontWeight.bold,
+                  const SizedBox(height: 24),
+                  Center(
+                    child: RichText(
+                      text: TextSpan(
+                        children: [
+                          TextSpan(
+                            text: 'Aplicación Creada por ',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colors.textSecondary,
+                            ),
                           ),
-                        ),
+                          TextSpan(
+                            text: 'Alvaro Jesus',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colors.accentInk,
+                              fontWeight: FontWeight.w700,
+                            ),
+                          ),
+                        ],
                       ),
-                      onTap: _restoreHiddenSongs,
                     ),
+                  ),
                 ],
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.only(bottom: 20),
-              child: RichText(
-                text: TextSpan(
-                  children: [
-                    TextSpan(
-                      text: 'Aplicación Creada por ',
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.onSurface,
-                        fontSize: 14,
-                      ),
-                    ),
-                    const TextSpan(
-                      text: 'Alvaro Jesus',
-                      style: TextStyle(
-                        color: Color(0xFF4CAF50),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-            StreamBuilder<MediaItem?>(
-              stream: audioHandler.mediaItem,
-              builder: (context, snapshot) {
-                if (snapshot.hasData) return const SizedBox(height: 85);
-                return const SizedBox.shrink();
-              },
             ),
           ],
         ),
@@ -2475,83 +2703,81 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   void _showBackgroundStylePicker(BuildContext context) {
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: colors.surfaceElevated,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(shapes.sheet)),
       ),
-      builder: (context) {
+      builder: (sheetCtx) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Center(
                   child: Container(
-                    width: 40,
+                    width: 36,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: colors.hairline,
-                      borderRadius: BorderRadius.circular(2),
+                      color: colors.borderMuted,
+                      borderRadius: BorderRadius.circular(shapes.pill),
                     ),
                   ),
                 ),
-                const SizedBox(height: 18),
-                Text(
-                  'Fondo del Reproductor',
-                  style: TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    'Fondo del Reproductor',
+                    style: textTheme.titleMedium?.copyWith(
+                      color: colors.textPrimary,
+                    ),
                   ),
                 ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 ...PlayerBackgroundStyle.values.map((style) {
                   final isSelected =
-                      AppearanceSettings.instance.backgroundStyle.value == style;
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 10),
-                    decoration: BoxDecoration(
-                      color: isSelected ? colors.accentSoft : colors.surface,
+                      AppearanceSettings.instance.backgroundStyle.value ==
+                      style;
+                  return ListTile(
+                    shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(shapes.card),
-                      border: Border.all(
-                        color: isSelected ? colors.accent : colors.hairline,
-                        width: 1,
+                    ),
+                    title: Text(
+                      style.label,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: isSelected
+                            ? colors.accentInk
+                            : colors.textPrimary,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
                       ),
                     ),
-                    child: ListTile(
-                      title: Text(
-                        style.label,
-                        style: TextStyle(
-                          color: isSelected ? colors.accentInk : colors.textPrimary,
-                          fontWeight:
-                              isSelected ? FontWeight.w700 : FontWeight.w500,
-                        ),
+                    subtitle: Text(
+                      style.description,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colors.textSecondary,
                       ),
-                      subtitle: Text(
-                        style.description,
-                        style: TextStyle(
-                          color: colors.textSecondary,
-                          fontSize: 12,
-                        ),
-                      ),
-                      trailing: isSelected
-                          ? Icon(Icons.check_circle_rounded, color: colors.accent)
-                          : null,
-                      onTap: () async {
-                        LuminaHaptics.fire(context, HapticEvent.select);
-                        await AppearanceSettings.instance
-                            .setBackgroundStyle(style);
-                        if (context.mounted) {
-                          Navigator.pop(context);
-                          setState(() {});
-                        }
-                      },
                     ),
+                    trailing: isSelected
+                        ? Icon(Icons.check_rounded, color: colors.accent)
+                        : null,
+                    onTap: () async {
+                      LuminaHaptics.fire(sheetCtx, HapticEvent.select);
+                      await AppearanceSettings.instance.setBackgroundStyle(
+                        style,
+                      );
+                      if (sheetCtx.mounted) {
+                        Navigator.pop(sheetCtx);
+                      }
+                      if (mounted) setState(() {});
+                    },
                   );
                 }),
               ],
@@ -2570,42 +2796,30 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     VoidCallback? onTap,
   }) {
     final colors = LuminaColors.of(context);
-    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
 
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      decoration: BoxDecoration(
-        color: colors.surface,
-        borderRadius: BorderRadius.circular(shapes.card),
-        border: Border.all(color: colors.hairline, width: 1),
+    return ListTile(
+      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
+      leading: Icon(icon, color: colors.textSecondary, size: 22),
+      title: Text(
+        title,
+        style: textTheme.bodyLarge?.copyWith(color: colors.textPrimary),
       ),
-      child: ListTile(
-        leading: Icon(icon, color: colors.accent),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 15,
-            color: colors.textPrimary,
-          ),
-        ),
-        subtitle: subtitle != null
-            ? Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12,
-                  color: colors.textSecondary,
-                ),
-              )
-            : null,
-        trailing: trailing,
-        onTap: onTap != null
-            ? () {
-                LuminaHaptics.fire(context, HapticEvent.select);
-                onTap();
-              }
-            : null,
-      ),
+      subtitle: subtitle != null
+          ? Text(
+              subtitle,
+              style: textTheme.bodyMedium?.copyWith(
+                color: colors.textSecondary,
+              ),
+            )
+          : null,
+      trailing: trailing,
+      onTap: onTap != null
+          ? () {
+              LuminaHaptics.fire(context, HapticEvent.select);
+              onTap();
+            }
+          : null,
     );
   }
 
@@ -2614,78 +2828,119 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     SongModel song, {
     PlaylistModelCustom? playlist,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
-      backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      backgroundColor: colors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(shapes.sheet)),
       ),
       builder: (bottomSheetContext) {
         return SafeArea(
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 Container(
-                  width: 40,
-                  height: 5,
+                  width: 36,
+                  height: 4,
                   decoration: BoxDecoration(
-                    color: Colors.grey.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(10),
+                    color: colors.borderMuted,
+                    borderRadius: BorderRadius.circular(shapes.pill),
                   ),
                 ),
-                const SizedBox(height: 15),
+                const SizedBox(height: 14),
                 ListTile(
+                  contentPadding: const EdgeInsets.symmetric(horizontal: 4),
                   leading: CachedArtwork(
                     songId: song.id,
-                    width: 40,
-                    height: 40,
-                    borderRadius: 8,
+                    width: 48,
+                    height: 48,
+                    borderRadius: shapes.artworkSmall,
                     size: 150,
                   ),
                   title: Text(
                     _getSongTitle(song),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontWeight: FontWeight.bold),
+                    style: textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colors.textPrimary,
+                    ),
                   ),
                   subtitle: Text(
                     _getSongArtist(song),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.textSecondary,
+                    ),
                   ),
                 ),
-                const Divider(),
+                Divider(color: colors.hairline),
                 ListTile(
-                  leading: const Icon(Icons.edit_rounded),
-                  title: const Text('Editar canción'),
+                  leading: Icon(
+                    Icons.edit_outlined,
+                    color: colors.textSecondary,
+                  ),
+                  title: Text(
+                    'Editar canción',
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
                   onTap: () {
                     Navigator.pop(bottomSheetContext);
                     _showEditSongDialog(song);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.playlist_add_rounded),
-                  title: const Text('Agregar a lista de reproducción'),
+                  leading: Icon(
+                    Icons.playlist_add_rounded,
+                    color: colors.textSecondary,
+                  ),
+                  title: Text(
+                    'Agregar a lista de reproducción',
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
                   onTap: () {
                     Navigator.pop(bottomSheetContext);
                     _showAddToPlaylistDialog(song);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.queue_music_rounded),
-                  title: const Text('Añadir a la cola de reproducción'),
+                  leading: Icon(
+                    Icons.queue_music_rounded,
+                    color: colors.textSecondary,
+                  ),
+                  title: Text(
+                    'Añadir a la cola de reproducción',
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
                   onTap: () {
                     Navigator.pop(bottomSheetContext);
                     _addToQueue(song);
                   },
                 ),
                 ListTile(
-                  leading: const Icon(Icons.format_list_bulleted_rounded),
-                  title: const Text('Ver fila de reproducción'),
+                  leading: Icon(
+                    Icons.format_list_bulleted_rounded,
+                    color: colors.textSecondary,
+                  ),
+                  title: Text(
+                    'Ver fila de reproducción',
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
                   onTap: () {
                     Navigator.pop(bottomSheetContext);
                     QueueBottomSheet.show(context, audioHandler);
@@ -2693,15 +2948,15 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                 ),
                 if (playlist != null)
                   ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.playlist_remove_rounded,
-                      color: Colors.red,
+                      color: colors.error,
                     ),
-                    title: const Text(
-                      'Eliminar de la playlist',
-                      style: TextStyle(
-                        color: Colors.red,
-                        fontWeight: FontWeight.bold,
+                    title: Text(
+                      'Quitar de la playlist',
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colors.error,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     onTap: () {
@@ -2711,13 +2966,15 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                   )
                 else
                   ListTile(
-                    leading: const Icon(
-                      Icons.visibility_off_rounded,
-                      color: Colors.red,
+                    leading: Icon(
+                      Icons.visibility_off_outlined,
+                      color: colors.error,
                     ),
-                    title: const Text(
-                      'Ocultar canción (Eliminar de la vista)',
-                      style: TextStyle(color: Colors.red),
+                    title: Text(
+                      'Ocultar canción',
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colors.error,
+                      ),
                     ),
                     onTap: () {
                       Navigator.pop(bottomSheetContext);
@@ -2747,20 +3004,24 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   void _showEditSongDialog(SongModel song) {
     final titleController = TextEditingController(text: _getSongTitle(song));
     final artistController = TextEditingController(text: _getSongArtist(song));
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
 
-    showDialog(
+    showDialog<void>(
       context: context,
-      builder: (context) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF1A1A1A) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-        title: const Row(
+      builder: (dialogContext) => AlertDialog(
+        backgroundColor: colors.surfaceElevated,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(shapes.sheet),
+        ),
+        title: Row(
           children: [
-            Icon(Icons.edit_rounded, color: Color(0xFF4CAF50), size: 22),
-            SizedBox(width: 8),
+            Icon(Icons.edit_rounded, color: colors.accent, size: 22),
+            const SizedBox(width: 8),
             Text(
               'Editar canción',
-              style: TextStyle(fontWeight: FontWeight.bold, fontSize: 18),
+              style: textTheme.titleMedium?.copyWith(color: colors.textPrimary),
             ),
           ],
         ),
@@ -2770,40 +3031,43 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
             TextField(
               controller: titleController,
               autofocus: true,
-              style: TextStyle(
-                color: isDark ? Colors.white : Colors.black87,
-              ),
+              style: textTheme.bodyLarge?.copyWith(color: colors.textPrimary),
               decoration: InputDecoration(
                 labelText: 'Título',
-                labelStyle: const TextStyle(color: Color(0xFF4CAF50)),
-                prefixIcon: const Icon(Icons.music_note_rounded, color: Color(0xFF4CAF50)),
+                labelStyle: textTheme.bodyMedium?.copyWith(
+                  color: colors.textSecondary,
+                ),
+                prefixIcon: Icon(
+                  Icons.music_note_rounded,
+                  color: colors.accent,
+                ),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.4)),
+                  borderRadius: BorderRadius.circular(shapes.field),
+                  borderSide: BorderSide(color: colors.hairline),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF4CAF50), width: 2),
+                  borderRadius: BorderRadius.circular(shapes.field),
+                  borderSide: BorderSide(color: colors.accent, width: 2),
                 ),
               ),
             ),
             const SizedBox(height: 14),
             TextField(
               controller: artistController,
-              style: TextStyle(
-                color: isDark ? Colors.white : Colors.black87,
-              ),
+              style: textTheme.bodyLarge?.copyWith(color: colors.textPrimary),
               decoration: InputDecoration(
                 labelText: 'Artista',
-                labelStyle: const TextStyle(color: Color(0xFF4CAF50)),
-                prefixIcon: const Icon(Icons.person_rounded, color: Color(0xFF4CAF50)),
+                labelStyle: textTheme.bodyMedium?.copyWith(
+                  color: colors.textSecondary,
+                ),
+                prefixIcon: Icon(Icons.person_rounded, color: colors.accent),
                 enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: BorderSide(color: Colors.grey.withValues(alpha: 0.4)),
+                  borderRadius: BorderRadius.circular(shapes.field),
+                  borderSide: BorderSide(color: colors.hairline),
                 ),
                 focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  borderSide: const BorderSide(color: Color(0xFF4CAF50), width: 2),
+                  borderRadius: BorderRadius.circular(shapes.field),
+                  borderSide: BorderSide(color: colors.accent, width: 2),
                 ),
               ),
             ),
@@ -2812,35 +3076,55 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         actions: [
           TextButton(
             onPressed: () {
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
               setState(() {
                 _customMetadata.remove(song.id);
                 _recomputeLibrarySongs();
               });
               _saveCustomMetadata();
               _clearAudioHandlerMetadata(song);
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                const SnackBar(
-                  content: Text('Canción restablecida al original'),
-                  backgroundColor: Color(0xFF4CAF50),
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Canción restablecida al original',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.onAccent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  backgroundColor: colors.accent,
                 ),
               );
             },
-            child: const Text(
-              'RESTABLECER',
-              style: TextStyle(color: Colors.grey),
+            child: Text(
+              'Restablecer',
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.textSecondary,
+              ),
             ),
           ),
           TextButton(
-            onPressed: () => Navigator.pop(context),
-            child: const Text('CANCELAR'),
+            onPressed: () => Navigator.pop(dialogContext),
+            child: Text(
+              'Cancelar',
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
           ),
-          TextButton(
+          FilledButton(
+            style: FilledButton.styleFrom(
+              backgroundColor: colors.accent,
+              foregroundColor: colors.onAccent,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(shapes.pill),
+              ),
+            ),
             onPressed: () {
               final newTitle = titleController.text.trim();
               final newArtist = artistController.text.trim();
               if (newTitle.isEmpty) return;
-              Navigator.pop(context);
+              Navigator.pop(dialogContext);
               setState(() {
                 _customMetadata[song.id] = {
                   'title': newTitle,
@@ -2850,20 +3134,20 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
               });
               _saveCustomMetadata();
               _updateAudioHandlerMetadata(song);
-              ScaffoldMessenger.of(this.context).showSnackBar(
-                const SnackBar(
-                  content: Text('Canción actualizada'),
-                  backgroundColor: Color(0xFF4CAF50),
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(
+                    'Canción actualizada',
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colors.onAccent,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  backgroundColor: colors.accent,
                 ),
               );
             },
-            child: const Text(
-              'GUARDAR',
-              style: TextStyle(
-                color: Color(0xFF4CAF50),
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            child: const Text('Guardar'),
           ),
         ],
       ),
@@ -2873,25 +3157,37 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   void _showAddToPlaylistDialog(SongModel song) {
-    showDialog(
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    showDialog<void>(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
-          title: const Text('Agregar a...'),
+          title: const Text('Agregar a playlist'),
           content: SizedBox(
             width: double.maxFinite,
             child: _playlists.isEmpty
                 ? const Text('No tienes listas creadas aún.')
                 : ListView.builder(
                     shrinkWrap: true,
-                    itemCount: _playlists.length + 1, // +1 for "Create new"
+                    itemCount: _playlists.length + 1,
                     itemBuilder: (context, index) {
                       if (index == _playlists.length) {
                         return ListTile(
-                          leading: const Icon(Icons.add),
-                          title: const Text('Crear nueva lista'),
+                          leading: Icon(
+                            Icons.add_rounded,
+                            color: colors.accent,
+                          ),
+                          title: Text(
+                            'Crear nueva playlist',
+                            style: textTheme.bodyLarge?.copyWith(
+                              color: colors.accentInk,
+                              fontWeight: FontWeight.w600,
+                            ),
+                          ),
                           onTap: () {
-                            Navigator.pop(context);
+                            Navigator.pop(dialogContext);
                             _openCreatePlaylistWithSong(song);
                           },
                         );
@@ -2901,13 +3197,21 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                         (s) => s.id == song.id,
                       );
                       return ListTile(
-                        leading: const Icon(Icons.queue_music),
-                        title: Text(playlist.name),
+                        leading: Icon(
+                          Icons.queue_music_rounded,
+                          color: colors.textSecondary,
+                        ),
+                        title: Text(
+                          playlist.name,
+                          style: textTheme.bodyLarge?.copyWith(
+                            color: colors.textPrimary,
+                          ),
+                        ),
                         trailing: alreadyAdded
-                            ? const Icon(Icons.check, color: Colors.green)
+                            ? Icon(Icons.check_rounded, color: colors.accent)
                             : null,
                         onTap: () {
-                          Navigator.pop(context);
+                          Navigator.pop(dialogContext);
                           if (!alreadyAdded) {
                             setState(() {
                               playlist.songs.add(song);
@@ -2921,10 +3225,15 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                               LuminaHaptics.fire(context, HapticEvent.select);
                               ScaffoldMessenger.of(context).showSnackBar(
                                 SnackBar(
-                                  content:
-                                      Text('Agregada a "${playlist.name}"'),
+                                  content: Text(
+                                    'Agregada a "${playlist.name}"',
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.onAccent,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
                                   behavior: SnackBarBehavior.floating,
-                                  backgroundColor: const Color(0xFF4CAF50),
+                                  backgroundColor: colors.accent,
                                 ),
                               );
                             }
@@ -2936,8 +3245,13 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
-              child: const Text('CANCELAR'),
+              onPressed: () => Navigator.pop(dialogContext),
+              child: Text(
+                'Cancelar',
+                style: textTheme.labelLarge?.copyWith(
+                  color: colors.textSecondary,
+                ),
+              ),
             ),
           ],
         );
@@ -2946,10 +3260,10 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   void _openCreatePlaylistWithSong(SongModel song) async {
-    final defaultName = "Lista ${_playlists.length + 1}";
+    final defaultName = 'Lista ${_playlists.length + 1}';
     final result = await Navigator.push(
       context,
-      MaterialPageRoute(
+      MaterialPageRoute<PlaylistModelCustom>(
         builder: (context) => CreatePlaylistScreen(
           availableSongs: _songs,
           defaultName: defaultName,
@@ -2958,7 +3272,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       ),
     );
 
-    if (result != null && result is PlaylistModelCustom) {
+    if (result != null) {
       if (!result.songs.any((s) => s.id == song.id)) {
         result.songs.add(song);
       }
@@ -2969,11 +3283,12 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       _savePlaylists();
       if (!mounted) return;
       final colors = LuminaColors.of(context);
+      final textTheme = Theme.of(context).textTheme;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
             'Lista creada y canción agregada',
-            style: TextStyle(
+            style: textTheme.bodyMedium?.copyWith(
               color: colors.onAccent,
               fontWeight: FontWeight.w600,
             ),
@@ -2986,10 +3301,14 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }
 
   Future<void> _addToQueue(SongModel song) async {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final motion = LuminaMotion.of(context);
+    final textTheme = Theme.of(context).textTheme;
     try {
       final mediaItem = MediaItem(
         id: '${song.id}',
-        album: song.album ?? "Desconocido",
+        album: song.album ?? 'Desconocido',
         title: _getSongTitle(song),
         artist: _getSongArtist(song),
         artUri: Uri.parse(
@@ -3004,21 +3323,19 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         SnackBar(
           behavior: SnackBarBehavior.floating,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
+            borderRadius: BorderRadius.circular(shapes.card),
           ),
-          backgroundColor: Theme.of(context).brightness == Brightness.dark
-              ? const Color(0xFF222222)
-              : const Color(0xFF333333),
+          backgroundColor: colors.surfaceElevated,
           content: Row(
             children: [
-              const Icon(Icons.queue_music_rounded, color: Color(0xFF4CAF50)),
+              Icon(Icons.queue_music_rounded, color: colors.accent),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
                   '${_getSongTitle(song)} añadida a la cola',
-                  style: const TextStyle(
+                  style: textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w600,
-                    color: Colors.white,
+                    color: colors.textPrimary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -3026,7 +3343,7 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
               ),
             ],
           ),
-          duration: const Duration(seconds: 2),
+          duration: motion.toastShort,
         ),
       );
     } catch (e) {
@@ -3034,16 +3351,22 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           behavior: SnackBarBehavior.floating,
-          content: Text('No se pudo añadir a la cola: $e'),
-          backgroundColor: Colors.redAccent,
+          content: Text(
+            'No se pudo añadir a la cola: $e',
+            style: textTheme.bodyMedium?.copyWith(color: colors.onError),
+          ),
+          backgroundColor: colors.error,
         ),
       );
     }
   }
 
-
   void _deleteSong(SongModel song) {
-    showDialog(
+    final colors = LuminaColors.of(context);
+    final motion = LuminaMotion.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    showDialog<void>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Ocultar canción'),
@@ -3053,7 +3376,12 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(dialogContext),
-            child: const Text('CANCELAR'),
+            child: Text(
+              'Cancelar',
+              style: textTheme.labelLarge?.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
           ),
           TextButton(
             onPressed: () {
@@ -3061,12 +3389,10 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
               setState(() {
                 _hiddenSongIds.add(song.id);
                 _songs.removeWhere((s) => s.id == song.id);
-                // Also remove from favorites if it was there
                 if (_favoriteIds.contains(song.id)) {
                   _favoriteIds.remove(song.id);
                   _saveFavorites();
                 }
-                // Also remove from all playlists
                 for (final p in _playlists) {
                   p.songs.removeWhere((s) => s.id == song.id);
                 }
@@ -3081,118 +3407,186 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
                   SnackBar(
                     content: Text(
                       '"${_getSongTitle(song)}" ocultada de la biblioteca',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textPrimary,
+                      ),
                     ),
                     behavior: SnackBarBehavior.floating,
-                    backgroundColor: Colors.redAccent,
-                    duration: const Duration(seconds: 3),
+                    backgroundColor: colors.surfaceElevated,
+                    duration: motion.toastShort,
                   ),
                 );
               }
             },
-            child: const Text('OCULTAR', style: TextStyle(color: Colors.red)),
+            child: Text(
+              'Ocultar',
+              style: textTheme.labelLarge?.copyWith(color: colors.error),
+            ),
           ),
         ],
       ),
     );
   }
 
+  /// Fila compacta de canción estilo Spotify Mobile (sin tarjetas ni bordes).
+  ///
+  /// Mantiene el segundo indicador no cromático (`graphic_eq_rounded` + peso
+  /// `w700`) en la pista activa para cumplir `accessibility-as-code`.
   Widget _buildMusicCard(
     SongModel song, {
     bool isSelected = false,
     List<SongModel>? fromList,
+    PlaylistModelCustom? playlist,
   }) {
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
     final isFav = _favoriteIds.contains(song.id);
 
-    return Container(
-      height: 72,
-      margin: const EdgeInsets.only(bottom: 10),
-      decoration: BoxDecoration(
-        color: isSelected ? colors.accentSoft : colors.surface,
-        borderRadius: BorderRadius.circular(shapes.card),
-        border: Border.all(
-          color: isSelected
-              ? colors.accent.withValues(alpha: 0.35)
-              : colors.hairline,
-          width: 1,
-        ),
-      ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(
-          horizontal: 14,
-          vertical: 4,
-        ),
-        leading: CachedArtwork(
-          songId: song.id,
-          width: 50,
-          height: 50,
-          borderRadius: shapes.artworkSmall,
-          size: 150,
-        ),
-        title: Row(
-          children: [
-            if (isSelected) ...[
-              Icon(
-                Icons.graphic_eq_rounded,
-                size: 18,
-                color: colors.accentInk,
-              ),
-              const SizedBox(width: 6),
-            ],
-            Expanded(
-              child: Text(
-                _getSongTitle(song),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  color: isSelected ? colors.accentInk : colors.textPrimary,
-                  fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
-                  fontSize: 15,
-                ),
-              ),
-            ),
-          ],
-        ),
-        subtitle: Text(
-          _getSongArtist(song),
-          maxLines: 1,
-          style: TextStyle(
-            color: isSelected
-                ? colors.accentInk.withValues(alpha: 0.8)
-                : colors.textSecondary,
-            fontSize: 13,
-            fontWeight: FontWeight.w400,
-          ),
-        ),
-        trailing: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            IconButton(
-              icon: Icon(
-                isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
-                color: isFav ? colors.accent : colors.textTertiary,
-                size: 20,
-              ),
-              onPressed: () {
-                LuminaHaptics.fire(context, HapticEvent.select);
-                _toggleFavorite(song.id);
-              },
-            ),
-            IconButton(
-              icon: Icon(
-                Icons.more_vert_rounded,
-                color: colors.textTertiary,
-                size: 20,
-              ),
-              onPressed: () => _showSongOptions(context, song),
-            ),
-          ],
-        ),
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
         onTap: () {
           LuminaHaptics.fire(context, HapticEvent.select);
           _playSong(song, fromList: fromList);
         },
+        child: Padding(
+          padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6),
+          child: Row(
+            children: [
+              CachedArtwork(
+                songId: song.id,
+                width: 48,
+                height: 48,
+                borderRadius: shapes.artworkSmall,
+                size: 150,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        if (isSelected) ...[
+                          Icon(
+                            Icons.graphic_eq_rounded,
+                            size: 16,
+                            color: colors.accentInk,
+                          ),
+                          const SizedBox(width: 5),
+                        ],
+                        Expanded(
+                          child: Text(
+                            _getSongTitle(song),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyLarge?.copyWith(
+                              color: isSelected
+                                  ? colors.accentInk
+                                  : colors.textPrimary,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _getSongArtist(song),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 44, minHeight: 44),
+                icon: Icon(
+                  isFav ? Icons.favorite_rounded : Icons.favorite_border_rounded,
+                  color: isFav ? colors.accent : colors.textTertiary,
+                  size: 20,
+                ),
+                tooltip: isFav ? 'Quitar de favoritos' : 'Añadir a favoritos',
+                onPressed: () {
+                  LuminaHaptics.fire(context, HapticEvent.select);
+                  _toggleFavorite(song.id);
+                },
+              ),
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+                icon: Icon(
+                  Icons.more_vert_rounded,
+                  color: colors.textSecondary,
+                  size: 20,
+                ),
+                tooltip: 'Opciones de canción',
+                onPressed: () =>
+                    _showSongOptions(context, song, playlist: playlist),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSpotifyTabHeader({
+    required String title,
+    String? subtitle,
+    List<Widget> actions = const [],
+  }) {
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 8, 8),
+      child: Row(
+        children: [
+          Container(
+            width: 34,
+            height: 34,
+            decoration: BoxDecoration(
+              color: colors.accent,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(
+              Icons.music_note_rounded,
+              color: colors.onAccent,
+              size: 19,
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: textTheme.headlineMedium?.copyWith(
+                    color: colors.textPrimary,
+                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (subtitle != null)
+                  Text(
+                    subtitle,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colors.textSecondary,
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          ...actions,
+        ],
       ),
     );
   }
@@ -3211,129 +3605,6 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     );
   }
 
-  Widget _buildHeader({VoidCallback? onRefresh}) {
-    final colors = LuminaColors.of(context);
-    final shapes = LuminaShapes.of(context);
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 20, 12),
-      child: Row(
-        children: [
-          Container(
-            padding: const EdgeInsets.all(7),
-            decoration: BoxDecoration(
-              color: colors.accent,
-              borderRadius: BorderRadius.circular(shapes.artworkSmall),
-              boxShadow: [
-                BoxShadow(
-                  color: colors.accentGlow,
-                  blurRadius: 12,
-                  offset: const Offset(0, 4),
-                ),
-              ],
-            ),
-            child: Icon(
-              Icons.music_note_rounded,
-              color: colors.onAccent,
-              size: 22,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Text(
-            'Lumina',
-            style: TextStyle(
-              fontSize: 26,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.6,
-              color: colors.textPrimary,
-            ),
-          ),
-          const Spacer(),
-          if (onRefresh != null)
-            IconButton(
-              onPressed: () {
-                LuminaHaptics.fire(context, HapticEvent.select);
-                onRefresh();
-              },
-              icon: Icon(
-                Icons.refresh_rounded,
-                color: colors.textSecondary,
-              ),
-              tooltip: 'Actualizar biblioteca',
-            ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionTitle(String title, int count) {
-    final colors = LuminaColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            title,
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.4,
-              color: colors.textPrimary,
-            ),
-          ),
-          Text(
-            '$count canciones',
-            style: TextStyle(
-              color: colors.textTertiary,
-              fontSize: 12,
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildPlaylistsHeader(bool isDark) {
-    final colors = LuminaColors.of(context);
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 15),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(
-            'Mis Listas',
-            style: TextStyle(
-              fontSize: 22,
-              fontWeight: FontWeight.bold,
-              letterSpacing: -0.4,
-              color: colors.textPrimary,
-            ),
-          ),
-          GestureDetector(
-            onTap: () {
-              LuminaHaptics.fire(context, HapticEvent.select);
-              _openCreatePlaylist();
-            },
-            child: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colors.surfaceHighest,
-                shape: BoxShape.circle,
-                border: Border.all(color: colors.hairline, width: 1),
-              ),
-              child: Icon(
-                Icons.add_rounded,
-                color: colors.accent,
-                size: 24,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _buildSearchBar({
     required TextEditingController controller,
     required String query,
@@ -3343,39 +3614,53 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
   }) {
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 8),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 16),
+        height: 44,
+        padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
         decoration: BoxDecoration(
-          color: colors.surfaceHighest,
+          color: colors.surfaceAlt,
           borderRadius: BorderRadius.circular(shapes.field),
-          border: Border.all(color: colors.hairline, width: 1),
         ),
-        child: TextField(
-          controller: controller,
-          onChanged: onChanged,
-          style: TextStyle(color: colors.textPrimary),
-          decoration: InputDecoration(
-            hintText: hintText,
-            hintStyle: TextStyle(color: colors.textTertiary),
-            border: InputBorder.none,
-            icon: Icon(
+        child: Row(
+          children: [
+            Icon(
               Icons.search_rounded,
               color: colors.textSecondary,
+              size: 20,
             ),
-            suffixIcon: query.isNotEmpty
-                ? IconButton(
-                    icon: Icon(
-                      Icons.close_rounded,
-                      size: 18,
-                      color: colors.textSecondary,
-                    ),
-                    tooltip: 'Limpiar búsqueda',
-                    onPressed: onClear,
-                  )
-                : null,
-          ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                controller: controller,
+                onChanged: onChanged,
+                style: textTheme.bodyLarge?.copyWith(color: colors.textPrimary),
+                decoration: InputDecoration(
+                  hintText: hintText,
+                  hintStyle: textTheme.bodyMedium?.copyWith(
+                    color: colors.textSecondary,
+                  ),
+                  border: InputBorder.none,
+                  isDense: true,
+                  contentPadding: EdgeInsets.zero,
+                ),
+              ),
+            ),
+            if (query.isNotEmpty)
+              IconButton(
+                constraints: const BoxConstraints(minWidth: 40, minHeight: 40),
+                icon: Icon(
+                  Icons.close_rounded,
+                  size: 18,
+                  color: colors.textSecondary,
+                ),
+                tooltip: 'Limpiar búsqueda',
+                onPressed: onClear,
+              ),
+          ],
         ),
       ),
     );
@@ -3383,55 +3668,83 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
 
   Widget _buildBottomNavBar() {
     final colors = LuminaColors.of(context);
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: colors.surfaceElevated,
-        border: Border(top: BorderSide(color: colors.hairline, width: 1)),
+    final labelStyle = Theme.of(context).textTheme.labelSmall;
+
+    const items = [
+      (
+        icon: Icons.library_music_outlined,
+        activeIcon: Icons.library_music_rounded,
+        label: 'Librería',
       ),
-      child: BottomNavigationBar(
-        currentIndex: _selectedIndex,
-        onTap: (i) {
-          LuminaHaptics.fire(context, HapticEvent.select);
-          setState(() {
-            _selectedIndex = i;
-            if (i != 2) _selectedPlaylist = null;
-          });
-        },
-        type: BottomNavigationBarType.fixed,
-        backgroundColor: colors.surfaceElevated,
-        selectedItemColor: colors.accentInk,
-        unselectedItemColor: colors.textTertiary,
-        selectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.w700,
-          fontSize: 12,
+      (
+        icon: Icons.favorite_border_rounded,
+        activeIcon: Icons.favorite_rounded,
+        label: 'Favoritos',
+      ),
+      (
+        icon: Icons.queue_music_outlined,
+        activeIcon: Icons.queue_music_rounded,
+        label: 'Listas',
+      ),
+      (
+        icon: Icons.settings_outlined,
+        activeIcon: Icons.settings_rounded,
+        label: 'Ajustes',
+      ),
+    ];
+
+    return SafeArea(
+      top: false,
+      child: SizedBox(
+        height: 58,
+        child: Row(
+          children: List.generate(items.length, (i) {
+            final item = items[i];
+            final isSelected = _selectedIndex == i;
+            final tint = isSelected ? colors.textPrimary : colors.textSecondary;
+
+            return Expanded(
+              child: Semantics(
+                button: true,
+                selected: isSelected,
+                label: item.label,
+                child: InkResponse(
+                  onTap: () {
+                    LuminaHaptics.fire(context, HapticEvent.select);
+                    setState(() {
+                      _selectedIndex = i;
+                      if (i != 2) _selectedPlaylist = null;
+                    });
+                  },
+                  splashFactory: NoSplash.splashFactory,
+                  highlightColor: Colors.transparent,
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(
+                        isSelected ? item.activeIcon : item.icon,
+                        color: tint,
+                        size: 24,
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        item.label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: labelStyle?.copyWith(
+                          color: tint,
+                          fontWeight: isSelected
+                              ? FontWeight.w600
+                              : FontWeight.w400,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          }),
         ),
-        unselectedLabelStyle: const TextStyle(
-          fontWeight: FontWeight.w500,
-          fontSize: 12,
-        ),
-        elevation: 0,
-        items: const [
-          BottomNavigationBarItem(
-            icon: Icon(Icons.music_note_rounded),
-            activeIcon: Icon(Icons.music_note_rounded),
-            label: 'Librería',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.favorite_border_rounded),
-            activeIcon: Icon(Icons.favorite_rounded),
-            label: 'Favoritos',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.playlist_play_rounded),
-            activeIcon: Icon(Icons.playlist_play_rounded),
-            label: 'Listas',
-          ),
-          BottomNavigationBarItem(
-            icon: Icon(Icons.settings_outlined),
-            activeIcon: Icon(Icons.settings_rounded),
-            label: 'Ajustes',
-          ),
-        ],
       ),
     );
   }

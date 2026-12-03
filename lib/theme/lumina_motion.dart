@@ -7,12 +7,16 @@ import 'package:flutter/material.dart';
 /// [Duration.zero] cuando el sistema pide reducir animaciones.
 @immutable
 class LuminaMotion extends ThemeExtension<LuminaMotion> {
-  /// Crea los tokens; usar [standard].
+  /// Crea los tokens; usar [standardSet].
   const LuminaMotion({
     required this.short,
     required this.medium,
     required this.long,
     required this.crossfade,
+    required this.splashIntro,
+    required this.splashHold,
+    required this.splashHoldReduced,
+    required this.toastShort,
     required this.driftCycle,
     required this.standard,
     required this.emphasized,
@@ -20,7 +24,7 @@ class LuminaMotion extends ThemeExtension<LuminaMotion> {
     required this.drift,
   });
 
-  /// Reconocimiento de pulsación (escala de botón, cambio de icono).
+  /// Reconocimiento de pulsación (escala de botón, cambio de icono, debounce).
   final Duration short;
 
   /// Transformación de commit (morph Play/Pause, cambio de pestaña).
@@ -31,6 +35,18 @@ class LuminaMotion extends ThemeExtension<LuminaMotion> {
 
   /// Fundido del fondo ambiental al cambiar de canción.
   final Duration crossfade;
+
+  /// Animación de entrada de la pantalla de bienvenida.
+  final Duration splashIntro;
+
+  /// Tiempo de espera automático en la pantalla de bienvenida.
+  final Duration splashHold;
+
+  /// Tiempo breve de espera en splash cuando el usuario pide movimiento reducido.
+  final Duration splashHoldReduced;
+
+  /// Duración breve para avisos flotantes (SnackBars).
+  final Duration toastShort;
 
   /// Duración de un ciclo de transición del fondo dinámico aleatorio.
   final Duration driftCycle;
@@ -53,6 +69,10 @@ class LuminaMotion extends ThemeExtension<LuminaMotion> {
     medium: Duration(milliseconds: 280),
     long: Duration(milliseconds: 420),
     crossfade: Duration(milliseconds: 650),
+    splashIntro: Duration(milliseconds: 1400),
+    splashHold: Duration(milliseconds: 1900),
+    splashHoldReduced: Duration(milliseconds: 350),
+    toastShort: Duration(seconds: 2),
     driftCycle: Duration(seconds: 9),
     standard: Curves.fastOutSlowIn,
     emphasized: Curves.easeOutCubic,
@@ -82,6 +102,10 @@ class LuminaMotion extends ThemeExtension<LuminaMotion> {
     Duration? medium,
     Duration? long,
     Duration? crossfade,
+    Duration? splashIntro,
+    Duration? splashHold,
+    Duration? splashHoldReduced,
+    Duration? toastShort,
     Duration? driftCycle,
     Curve? standard,
     Curve? emphasized,
@@ -93,6 +117,10 @@ class LuminaMotion extends ThemeExtension<LuminaMotion> {
       medium: medium ?? this.medium,
       long: long ?? this.long,
       crossfade: crossfade ?? this.crossfade,
+      splashIntro: splashIntro ?? this.splashIntro,
+      splashHold: splashHold ?? this.splashHold,
+      splashHoldReduced: splashHoldReduced ?? this.splashHoldReduced,
+      toastShort: toastShort ?? this.toastShort,
       driftCycle: driftCycle ?? this.driftCycle,
       standard: standard ?? this.standard,
       emphasized: emphasized ?? this.emphasized,
@@ -107,4 +135,3 @@ class LuminaMotion extends ThemeExtension<LuminaMotion> {
   LuminaMotion lerp(LuminaMotion? other, double t) =>
       t < 0.5 || other == null ? this : other;
 }
-

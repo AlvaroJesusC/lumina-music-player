@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 
+import '../theme/lumina_colors.dart';
+
 class AppHelpers {
-  /// Portada predeterminada única: fondo gris elegante con una nota musical en medio.
+  /// Portada predeterminada única estilo Spotify: superficie neutra elevada con
+  /// nota musical centrada usando los tokens del tema activo.
   static Widget getDefaultCover({
     required BuildContext context,
     int? id,
     double? width,
     double? height,
   }) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final colors = LuminaColors.of(context);
     final double iconSize = (width != null && height != null)
         ? (width < height ? width : height) * 0.48
         : (width != null ? width * 0.48 : (height != null ? height * 0.48 : 28));
@@ -16,12 +19,12 @@ class AppHelpers {
     return Container(
       width: width,
       height: height,
-      color: isDark ? const Color(0xFF282828) : const Color(0xFFE2E2E2),
+      color: colors.surfaceHighest,
       alignment: Alignment.center,
       child: Icon(
         Icons.music_note_rounded,
         size: iconSize.clamp(16.0, 96.0),
-        color: isDark ? Colors.white54 : Colors.black45,
+        color: colors.textSecondary,
       ),
     );
   }

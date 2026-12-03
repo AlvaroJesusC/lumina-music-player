@@ -1,26 +1,30 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:audio_video_progress_bar/audio_video_progress_bar.dart';
+import 'package:flutter/material.dart';
+
 import '../services/equalizer_settings.dart';
+import '../services/playback_transition_settings.dart';
+import '../services/sleep_timer_service.dart';
 import '../theme/lumina_colors.dart';
 import '../theme/lumina_haptics.dart';
 import '../theme/lumina_motion.dart';
 import '../theme/lumina_shapes.dart';
 import '../widgets/cached_artwork.dart';
+import '../widgets/crossfade_settings_sheet.dart';
 import '../widgets/equalizer_sheet.dart';
 import '../widgets/player_background.dart';
 import '../widgets/queue_bottom_sheet.dart';
 
-/// Reproductor a pantalla completa de alta fidelidad estética y 60/120 FPS.
+/// Reproductor a pantalla completa estilo Spotify Mobile a 60/120 FPS.
 ///
-/// Implementa las directivas de las skills:
-/// - `design-system-structure`: Lee tokens semánticos de LuminaColors/Motion/Shapes.
-/// - `motion-and-haptics`: Morphing suave en Play/Pause, escalado natural de
-///   carátula y feedback háptico gobernado por el interruptor central.
-/// - `flutter-performance`: Scrubber aislado en RepaintBoundary, fondos
-///   desacoplados del árbol estático y sin BackdropFilter costoso.
-/// - `async-safety`: Handlers async-safe protegidos contra excepciones.
+/// Implementa las directivas de `DESIGN.md` y las skills del proyecto:
+/// - `design-system-structure`: Consume exclusivamente tokens semánticos.
+/// - `motion-and-haptics`: Morphing de Play/Pause, micro-escala al pulsar y
+///   swipe de carátula respetando `MediaQuery.disableAnimationsOf(context)`.
+/// - `flutter-performance`: Scrubber aislado en `StreamBuilder` +
+///   `RepaintBoundary`, cero `setState()` global por posición.
 class FullPlayerScreen extends StatefulWidget {
   final AudioHandler audioHandler;
   final Set<int> favoriteIds;
@@ -39,12 +43,277 @@ class FullPlayerScreen extends StatefulWidget {
 
 class _FullPlayerScreenState extends State<FullPlayerScreen> {
   void _showQueueModal(BuildContext context) {
+    LuminaHaptics.fire(context, HapticEvent.select);
     QueueBottomSheet.show(context, widget.audioHandler);
   }
 
   void _showEqualizerModal(BuildContext context) {
     LuminaHaptics.fire(context, HapticEvent.select);
     EqualizerSheet.show(context);
+  }
+
+  void _showCrossfadeModal(BuildContext context) {
+    LuminaHaptics.fire(context, HapticEvent.select);
+    CrossfadeSettingsSheet.show(context);
+  }
+
+  void _showSleepTimerModal(BuildContext context) {
+    LuminaHaptics.fire(context, HapticEvent.select);
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final timerService = SleepTimerService.instance;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(shapes.sheet)),
+      ),
+      builder: (sheetCtx) {
+        final options = <(String, VoidCallback)>[
+          (
+            '5 minutos',
+            () => timerService.startTimer(
+              const Duration(minutes: 5),
+              widget.audioHandler,
+            ),
+          ),
+          (
+            '15 minutos',
+            () => timerService.startTimer(
+              const Duration(minutes: 15),
+              widget.audioHandler,
+            ),
+          ),
+          (
+            '30 minutos',
+            () => timerService.startTimer(
+              const Duration(minutes: 30),
+              widget.audioHandler,
+            ),
+          ),
+          (
+            '45 minutos',
+            () => timerService.startTimer(
+              const Duration(minutes: 45),
+              widget.audioHandler,
+            ),
+          ),
+          (
+            '60 minutos',
+            () => timerService.startTimer(
+              const Duration(minutes: 60),
+              widget.audioHandler,
+            ),
+          ),
+          (
+            'Al terminar la canción',
+            () => timerService.startEndOfSongTimer(widget.audioHandler),
+          ),
+        ];
+
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.borderMuted,
+                      borderRadius: BorderRadius.circular(shapes.pill),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Text(
+                    'Temporizador de apagado',
+                    style: textTheme.titleMedium?.copyWith(
+                      color: colors.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+                for (final option in options)
+                  ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(shapes.card),
+                    ),
+                    leading: Icon(
+                      Icons.bedtime_outlined,
+                      color: colors.textSecondary,
+                      size: 20,
+                    ),
+                    title: Text(
+                      option.$1,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                    ),
+                    onTap: () {
+                      LuminaHaptics.fire(sheetCtx, HapticEvent.select);
+                      option.$2();
+                      Navigator.pop(sheetCtx);
+                    },
+                  ),
+                if (timerService.isActive) ...[
+                  Divider(color: colors.hairline),
+                  ListTile(
+                    dense: true,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(shapes.card),
+                    ),
+                    leading: Icon(
+                      Icons.timer_off_outlined,
+                      color: colors.error,
+                      size: 20,
+                    ),
+                    title: Text(
+                      'Desactivar temporizador (${timerService.label})',
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colors.error,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onTap: () {
+                      LuminaHaptics.fire(sheetCtx, HapticEvent.select);
+                      timerService.cancelTimer();
+                      Navigator.pop(sheetCtx);
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  void _showPlayerMoreMenu(BuildContext context, MediaItem item) {
+    LuminaHaptics.fire(context, HapticEvent.select);
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
+    final songId = int.tryParse(item.id) ?? 0;
+
+    showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: colors.surfaceElevated,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(shapes.sheet)),
+      ),
+      builder: (sheetCtx) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.borderMuted,
+                    borderRadius: BorderRadius.circular(shapes.pill),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  children: [
+                    CachedArtwork(
+                      songId: songId,
+                      width: 48,
+                      height: 48,
+                      borderRadius: shapes.artworkSmall,
+                      size: 160,
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            item.title,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyLarge?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              color: colors.textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            item.artist ?? 'Desconocido',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colors.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Divider(color: colors.hairline),
+                _SpotifyMenuRow(
+                  icon: Icons.equalizer_rounded,
+                  label: 'Ecualizador',
+                  isHighlighted: EqualizerSettings.instance.enabled.value,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showEqualizerModal(context);
+                  },
+                ),
+                _SpotifyMenuRow(
+                  icon: Icons.compare_arrows_rounded,
+                  label: 'Crossfade y Fundidos',
+                  isHighlighted:
+                      PlaybackTransitionSettings
+                          .instance
+                          .crossfadeSeconds
+                          .value >
+                      0,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showCrossfadeModal(context);
+                  },
+                ),
+                _SpotifyMenuRow(
+                  icon: Icons.bedtime_outlined,
+                  label: SleepTimerService.instance.isActive
+                      ? 'Temporizador (${SleepTimerService.instance.label})'
+                      : 'Temporizador de apagado',
+                  isHighlighted: SleepTimerService.instance.isActive,
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showSleepTimerModal(context);
+                  },
+                ),
+                _SpotifyMenuRow(
+                  icon: Icons.queue_music_rounded,
+                  label: 'Cola de reproducción',
+                  onTap: () {
+                    Navigator.pop(sheetCtx);
+                    _showQueueModal(context);
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
   }
 
   @override
@@ -86,6 +355,11 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                             constraints: constraints,
                             onShowQueue: () => _showQueueModal(context),
                             onShowEqualizer: () => _showEqualizerModal(context),
+                            onShowCrossfade: () => _showCrossfadeModal(context),
+                            onShowSleepTimer: () =>
+                                _showSleepTimerModal(context),
+                            onShowMore: () =>
+                                _showPlayerMoreMenu(context, item),
                           );
                         }
 
@@ -99,6 +373,10 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
                           constraints: constraints,
                           onShowQueue: () => _showQueueModal(context),
                           onShowEqualizer: () => _showEqualizerModal(context),
+                          onShowCrossfade: () => _showCrossfadeModal(context),
+                          onShowSleepTimer: () =>
+                              _showSleepTimerModal(context),
+                          onShowMore: () => _showPlayerMoreMenu(context, item),
                         );
                       },
                     );
@@ -113,28 +391,85 @@ class _FullPlayerScreenState extends State<FullPlayerScreen> {
   }
 }
 
-/// Barra superior refinada con controles de minimizado, ecualizador y cola
+class _SpotifyMenuRow extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final bool isHighlighted;
+  final VoidCallback onTap;
+
+  const _SpotifyMenuRow({
+    required this.icon,
+    required this.label,
+    this.isHighlighted = false,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = LuminaColors.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return SizedBox(
+      height: 52,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: Row(
+            children: [
+              Icon(
+                icon,
+                color: isHighlighted ? colors.accentInk : colors.textSecondary,
+                size: 22,
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Text(
+                  label,
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: isHighlighted
+                        ? colors.accentInk
+                        : colors.textPrimary,
+                    fontWeight: isHighlighted
+                        ? FontWeight.w600
+                        : FontWeight.w500,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Barra superior estilo Spotify Mobile: colapsar, contexto de origen y menú.
 class _PlayerHeader extends StatelessWidget {
   final String? album;
   final LuminaColors colors;
   final VoidCallback onClose;
-  final VoidCallback onShowQueue;
-  final VoidCallback onShowEqualizer;
+  final VoidCallback onShowMore;
 
   const _PlayerHeader({
     required this.album,
     required this.colors,
     required this.onClose,
-    required this.onShowQueue,
-    required this.onShowEqualizer,
+    required this.onShowMore,
   });
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final contextLabel = (album != null && album!.trim().isNotEmpty)
+        ? album!.trim()
+        : 'Tu biblioteca';
+
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
         IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
           icon: Icon(
             Icons.keyboard_arrow_down_rounded,
             size: 32,
@@ -148,89 +483,45 @@ class _PlayerHeader extends StatelessWidget {
             mainAxisSize: MainAxisSize.min,
             children: [
               Text(
-                "REPRODUCIENDO",
-                style: TextStyle(
-                  letterSpacing: 2.2,
-                  color: colors.textTertiary,
-                  fontSize: 10,
+                'REPRODUCIENDO DESDE',
+                style: textTheme.labelSmall?.copyWith(
+                  letterSpacing: 1.2,
+                  color: colors.textSecondary,
                   fontWeight: FontWeight.w700,
                 ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              if (album != null && album!.isNotEmpty) ...[
-                const SizedBox(height: 2),
-                Text(
-                  album!,
-                  style: TextStyle(
-                    color: colors.textSecondary,
-                    fontSize: 12,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+              const SizedBox(height: 2),
+              Text(
+                contextLabel,
+                style: textTheme.labelMedium?.copyWith(
+                  color: colors.textPrimary,
+                  fontWeight: FontWeight.w700,
                 ),
-              ],
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
             ],
           ),
         ),
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ValueListenableBuilder<bool>(
-              valueListenable: EqualizerSettings.instance.enabled,
-              builder: (context, isEqEnabled, _) {
-                return IconButton(
-                  icon: Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      Icon(
-                        Icons.equalizer_rounded,
-                        size: 24,
-                        color: isEqEnabled
-                            ? colors.accent
-                            : colors.textPrimary,
-                      ),
-                      if (isEqEnabled)
-                        Positioned(
-                          right: -2,
-                          top: -2,
-                          child: Container(
-                            width: 7,
-                            height: 7,
-                            decoration: BoxDecoration(
-                              color: colors.accent,
-                              shape: BoxShape.circle,
-                            ),
-                          ),
-                        ),
-                    ],
-                  ),
-                  visualDensity: VisualDensity.compact,
-                  tooltip: isEqEnabled
-                      ? 'Ecualizador (activo)'
-                      : 'Ecualizador',
-                  onPressed: onShowEqualizer,
-                );
-              },
-            ),
-            IconButton(
-              icon: Icon(
-                Icons.queue_music_rounded,
-                size: 24,
-                color: colors.textPrimary,
-              ),
-              visualDensity: VisualDensity.compact,
-              tooltip: 'Cola de reproducción',
-              onPressed: onShowQueue,
-            ),
-          ],
+        IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(
+            Icons.more_vert_rounded,
+            size: 24,
+            color: colors.textPrimary,
+          ),
+          tooltip: 'Más opciones',
+          onPressed: onShowMore,
         ),
       ],
     );
   }
 }
 
-/// Carátula animada con escala orgánica entre reproducción y pausa
-/// y soporte de gestos horizontales (Swipe) para cambiar de pista con física suave.
+/// Carátula cuadrada estilo Spotify (`shapes.artworkLarge = 8`) con sombra
+/// pesada, escala sutil en pausa y gesto de swipe horizontal para cambiar pista.
 class _PlayerArtwork extends StatefulWidget {
   final int songId;
   final double size;
@@ -251,7 +542,7 @@ class _PlayerArtwork extends StatefulWidget {
 class _PlayerArtworkState extends State<_PlayerArtwork>
     with SingleTickerProviderStateMixin {
   double _dragOffset = 0.0;
-  int _slideDirection = -1; // -1 = siguiente (entra desde derecha), 1 = anterior
+  int _slideDirection = -1;
   late final AnimationController _snapController;
   Animation<double>? _snapAnimation;
 
@@ -260,7 +551,7 @@ class _PlayerArtworkState extends State<_PlayerArtwork>
     super.initState();
     _snapController = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 280),
+      duration: LuminaMotion.standardSet.medium,
     )..addListener(() {
         final anim = _snapAnimation;
         if (mounted && anim != null) {
@@ -365,7 +656,7 @@ class _PlayerArtworkState extends State<_PlayerArtwork>
           stream: widget.audioHandler.playbackState,
           builder: (context, snapshot) {
             final isPlaying = snapshot.data?.playing ?? false;
-            final scale = isPlaying ? 1.0 : 0.93;
+            final scale = isPlaying ? 1.0 : 0.95;
 
             return AnimatedScale(
               scale: isReduced ? 1.0 : scale,
@@ -373,66 +664,50 @@ class _PlayerArtworkState extends State<_PlayerArtwork>
               curve: motion.standard,
               child: Transform.translate(
                 offset: Offset(_dragOffset, 0.0),
-                child: Transform.rotate(
-                  angle: isReduced ? 0.0 : (_dragOffset / widget.size) * 0.07,
-                  child: AnimatedSwitcher(
-                    duration: LuminaMotion.resolve(context, motion.medium),
-                    switchInCurve: motion.emphasized,
-                    switchOutCurve: motion.press,
-                    transitionBuilder: (child, animation) {
-                      if (isReduced) {
-                        return FadeTransition(opacity: animation, child: child);
-                      }
-                      final isIncoming =
-                          child.key == ValueKey<int>(widget.songId);
-                      final double dx = isIncoming
-                          ? (-_slideDirection * 0.22)
-                          : (_slideDirection * 0.22);
-                      return FadeTransition(
-                        opacity: animation,
-                        child: SlideTransition(
-                          position: Tween<Offset>(
-                            begin: Offset(dx, 0.0),
-                            end: Offset.zero,
-                          ).animate(animation),
-                          child: ScaleTransition(
-                            scale: Tween<double>(
-                              begin: 0.92,
-                              end: 1.0,
-                            ).animate(animation),
-                            child: child,
-                          ),
+                child: AnimatedSwitcher(
+                  duration: LuminaMotion.resolve(context, motion.medium),
+                  switchInCurve: motion.emphasized,
+                  switchOutCurve: motion.press,
+                  transitionBuilder: (child, animation) {
+                    if (isReduced) {
+                      return FadeTransition(opacity: animation, child: child);
+                    }
+                    final isIncoming =
+                        child.key == ValueKey<int>(widget.songId);
+                    final double dx = isIncoming
+                        ? (-_slideDirection * 0.18)
+                        : (_slideDirection * 0.18);
+                    return FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween<Offset>(
+                          begin: Offset(dx, 0.0),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    );
+                  },
+                  child: Container(
+                    key: ValueKey<int>(widget.songId),
+                    width: widget.size,
+                    height: widget.size,
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(shapes.artworkLarge),
+                      boxShadow: [
+                        BoxShadow(
+                          color: widget.colors.shadow,
+                          blurRadius: 24,
+                          offset: const Offset(0, 12),
                         ),
-                      );
-                    },
-                    child: Container(
-                      key: ValueKey<int>(widget.songId),
+                      ],
+                    ),
+                    child: CachedArtwork(
+                      songId: widget.songId,
                       width: widget.size,
                       height: widget.size,
-                      decoration: BoxDecoration(
-                        borderRadius:
-                            BorderRadius.circular(shapes.artworkLarge),
-                        boxShadow: [
-                          BoxShadow(
-                            color: widget.colors.shadow,
-                            blurRadius: 28,
-                            offset: const Offset(0, 14),
-                          ),
-                          BoxShadow(
-                            color: widget.colors.accentGlow
-                                .withValues(alpha: 0.18),
-                            blurRadius: 36,
-                            offset: const Offset(0, 6),
-                          ),
-                        ],
-                      ),
-                      child: CachedArtwork(
-                        songId: widget.songId,
-                        width: widget.size,
-                        height: widget.size,
-                        borderRadius: shapes.artworkLarge,
-                        size: 500,
-                      ),
+                      borderRadius: shapes.artworkLarge,
+                      size: 500,
                     ),
                   ),
                 ),
@@ -445,53 +720,71 @@ class _PlayerArtworkState extends State<_PlayerArtwork>
   }
 }
 
-/// Información de la canción (título y artista) con jerarquía tipográfica limpia
-class _SongInfo extends StatelessWidget {
+/// Fila de información (título y artista alineados a la izquierda) + botón Like.
+class _SongInfoRow extends StatelessWidget {
+  final int songId;
   final String title;
   final String? artist;
+  final bool isFavorite;
+  final void Function(int) onToggleFavorite;
   final LuminaColors colors;
 
-  const _SongInfo({
+  const _SongInfoRow({
+    required this.songId,
     required this.title,
     required this.artist,
+    required this.isFavorite,
+    required this.onToggleFavorite,
     required this.colors,
   });
 
   @override
   Widget build(BuildContext context) {
-    return Column(
-      mainAxisSize: MainAxisSize.min,
+    final textTheme = Theme.of(context).textTheme;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
-        Text(
-          title,
-          style: TextStyle(
-            fontSize: 22,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.4,
-            color: colors.textPrimary,
+        Expanded(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: textTheme.titleLarge?.copyWith(
+                  color: colors.textPrimary,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              const SizedBox(height: 4),
+              Text(
+                artist ?? 'Desconocido',
+                style: textTheme.bodyLarge?.copyWith(
+                  color: colors.textSecondary,
+                  fontWeight: FontWeight.w400,
+                ),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
           ),
-          textAlign: TextAlign.center,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
         ),
-        const SizedBox(height: 6),
-        Text(
-          artist ?? "Desconocido",
-          style: TextStyle(
-            fontSize: 16,
-            color: colors.accentInk,
-            fontWeight: FontWeight.w600,
-            letterSpacing: -0.2,
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        const SizedBox(width: 8),
+        _FavoriteButton(
+          key: ValueKey(songId),
+          songId: songId,
+          initialIsFavorite: isFavorite,
+          onToggleFavorite: onToggleFavorite,
+          colors: colors,
         ),
       ],
     );
   }
 }
 
-/// Scrubber aislado de la barra de progreso (flutter-performance).
+/// Scrubber fino estilo Spotify aislado en `RepaintBoundary` y `StreamBuilder`.
 class _IsolatedProgressBar extends StatelessWidget {
   final AudioHandler audioHandler;
   final Duration totalDuration;
@@ -513,6 +806,8 @@ class _IsolatedProgressBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return RepaintBoundary(
       child: StreamBuilder<Duration>(
         stream: AudioService.position,
@@ -521,16 +816,16 @@ class _IsolatedProgressBar extends StatelessWidget {
           return ProgressBar(
             progress: position,
             total: totalDuration,
-            progressBarColor: colors.accent,
+            progressBarColor: colors.textPrimary,
             baseBarColor: colors.trackBase,
-            bufferedBarColor: colors.textTertiary.withValues(alpha: 0.25),
-            thumbColor: colors.accent,
-            thumbGlowColor: colors.accentGlow,
-            barHeight: 4,
-            thumbRadius: 7,
-            timeLabelTextStyle: TextStyle(
+            bufferedBarColor: colors.textTertiary.withValues(alpha: 0.28),
+            thumbColor: colors.textPrimary,
+            thumbGlowColor: colors.textPrimary.withValues(alpha: 0.22),
+            barHeight: 3.5,
+            thumbRadius: 6,
+            timeLabelPadding: 8,
+            timeLabelTextStyle: textTheme.labelSmall?.copyWith(
               color: colors.textSecondary,
-              fontSize: 12,
               fontWeight: FontWeight.w500,
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
@@ -542,7 +837,7 @@ class _IsolatedProgressBar extends StatelessWidget {
   }
 }
 
-/// Botón de favorito aislado con micro-interacción de escala y respuesta háptica
+/// Botón de favorito aislado con micro-interacción de escala y respuesta háptica.
 class _FavoriteButton extends StatefulWidget {
   final int songId;
   final bool initialIsFavorite;
@@ -590,6 +885,7 @@ class _FavoriteButtonState extends State<_FavoriteButton> {
   @override
   Widget build(BuildContext context) {
     return IconButton(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
       icon: AnimatedSwitcher(
         duration: LuminaMotion.resolve(
           context,
@@ -602,7 +898,9 @@ class _FavoriteButtonState extends State<_FavoriteButton> {
         child: Icon(
           _isFavorite ? Icons.favorite_rounded : Icons.favorite_border_rounded,
           key: ValueKey(_isFavorite),
-          color: _isFavorite ? widget.colors.accent : widget.colors.textSecondary,
+          color: _isFavorite
+              ? widget.colors.accent
+              : widget.colors.textSecondary,
           size: 26,
         ),
       ),
@@ -612,7 +910,8 @@ class _FavoriteButtonState extends State<_FavoriteButton> {
   }
 }
 
-/// Botón Play/Pause con Morphing animado y retroalimentación háptica
+/// Botón Play/Pause circular central estilo Spotify (`64dp`, fondo blanco `#FFFFFF`
+/// con ícono negro `#000000` en oscuro) con press-scale y morphing suave.
 class _PlayPauseButton extends StatefulWidget {
   final bool isPlaying;
   final VoidCallback onPressed;
@@ -631,6 +930,7 @@ class _PlayPauseButton extends StatefulWidget {
 class _PlayPauseButtonState extends State<_PlayPauseButton>
     with SingleTickerProviderStateMixin {
   late final AnimationController _animController;
+  bool _isPressed = false;
 
   @override
   void initState() {
@@ -648,10 +948,17 @@ class _PlayPauseButtonState extends State<_PlayPauseButton>
   void didUpdateWidget(covariant _PlayPauseButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.isPlaying != widget.isPlaying) {
-      if (widget.isPlaying) {
-        _animController.forward();
+      final motion = LuminaMotion.of(context);
+      final duration = LuminaMotion.resolve(context, motion.medium);
+      if (duration == Duration.zero) {
+        _animController.value = widget.isPlaying ? 1.0 : 0.0;
       } else {
-        _animController.reverse();
+        _animController.duration = duration;
+        if (widget.isPlaying) {
+          _animController.forward();
+        } else {
+          _animController.reverse();
+        }
       }
     }
   }
@@ -664,47 +971,107 @@ class _PlayPauseButtonState extends State<_PlayPauseButton>
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: 68,
-      height: 68,
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        color: widget.colors.accent,
-        boxShadow: [
-          BoxShadow(
-            color: widget.colors.accentGlow,
-            blurRadius: 20,
-            offset: const Offset(0, 8),
+    final motion = LuminaMotion.of(context);
+
+    return Semantics(
+      button: true,
+      label: widget.isPlaying ? 'Pausar' : 'Reproducir',
+      child: GestureDetector(
+        onTapDown: (_) => setState(() => _isPressed = true),
+        onTapUp: (_) => setState(() => _isPressed = false),
+        onTapCancel: () => setState(() => _isPressed = false),
+        onTap: widget.onPressed,
+        child: AnimatedScale(
+          scale: _isPressed && !LuminaMotion.isReduced(context) ? 0.94 : 1.0,
+          duration: LuminaMotion.resolve(context, motion.short),
+          curve: motion.press,
+          child: Container(
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              color: widget.colors.playerPlayBg,
+              boxShadow: [
+                BoxShadow(
+                  color: widget.colors.shadow,
+                  blurRadius: 14,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Center(
+              child: AnimatedIcon(
+                icon: AnimatedIcons.play_pause,
+                progress: _animController,
+                size: 32,
+                color: widget.colors.playerPlayFg,
+              ),
+            ),
           ),
-        ],
-      ),
-      child: IconButton(
-        icon: AnimatedIcon(
-          icon: AnimatedIcons.play_pause,
-          progress: _animController,
-          size: 38,
-          color: widget.colors.onAccent,
         ),
-        tooltip: widget.isPlaying ? 'Pausar' : 'Reproducir',
-        onPressed: widget.onPressed,
       ),
     );
   }
 }
 
-/// Controles de reproducción aislados con RepaintBoundary y respuesta háptica
+/// Indicador de botón toggle con punto verde Spotify (`4dp`) debajo cuando activo.
+class _ToggleControlButton extends StatelessWidget {
+  final IconData icon;
+  final bool isActive;
+  final String tooltip;
+  final VoidCallback onPressed;
+  final LuminaColors colors;
+
+  const _ToggleControlButton({
+    required this.icon,
+    required this.isActive,
+    required this.tooltip,
+    required this.onPressed,
+    required this.colors,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+      tooltip: tooltip,
+      onPressed: onPressed,
+      icon: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(
+            icon,
+            color: isActive ? colors.accentInk : colors.textPrimary,
+            size: 22,
+          ),
+          const SizedBox(height: 4),
+          SizedBox(
+            width: 4,
+            height: 4,
+            child: isActive
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: colors.accent,
+                      shape: BoxShape.circle,
+                    ),
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fila de 5 controles principales estilo Spotify Mobile.
 class _PlaybackControls extends StatelessWidget {
   final AudioHandler audioHandler;
-  final int songId;
-  final bool isFavorite;
-  final void Function(int) onToggleFavorite;
+  final VoidCallback onShowSleepTimer;
   final LuminaColors colors;
 
   const _PlaybackControls({
     required this.audioHandler,
-    required this.songId,
-    required this.isFavorite,
-    required this.onToggleFavorite,
+    required this.onShowSleepTimer,
     required this.colors,
   });
 
@@ -769,19 +1136,18 @@ class _PlaybackControls extends StatelessWidget {
           return Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              IconButton(
-                icon: Icon(
-                  Icons.shuffle_rounded,
-                  color: isShuffle ? colors.accent : colors.textTertiary,
-                  size: 24,
-                ),
-                tooltip: 'Aleatorio',
+              _ToggleControlButton(
+                icon: Icons.shuffle_rounded,
+                isActive: isShuffle,
+                tooltip: isShuffle ? 'Aleatorio activado' : 'Activar aleatorio',
                 onPressed: () => _handleShuffle(context, isShuffle),
+                colors: colors,
               ),
               IconButton(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: Icon(
                   Icons.skip_previous_rounded,
-                  size: 38,
+                  size: 34,
                   color: colors.textPrimary,
                 ),
                 tooltip: 'Anterior',
@@ -793,20 +1159,32 @@ class _PlaybackControls extends StatelessWidget {
                 colors: colors,
               ),
               IconButton(
+                constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
                 icon: Icon(
                   Icons.skip_next_rounded,
-                  size: 38,
+                  size: 34,
                   color: colors.textPrimary,
                 ),
                 tooltip: 'Siguiente',
                 onPressed: () => _handleNext(context),
               ),
-              _FavoriteButton(
-                key: ValueKey(songId),
-                songId: songId,
-                initialIsFavorite: isFavorite,
-                onToggleFavorite: onToggleFavorite,
-                colors: colors,
+              ValueListenableBuilder<int?>(
+                valueListenable:
+                    SleepTimerService.instance.remainingMinutesNotifier,
+                builder: (context, _, _) {
+                  final timerActive = SleepTimerService.instance.isActive;
+                  return _ToggleControlButton(
+                    icon: timerActive
+                        ? Icons.bedtime_rounded
+                        : Icons.bedtime_outlined,
+                    isActive: timerActive,
+                    tooltip: timerActive
+                        ? 'Temporizador: ${SleepTimerService.instance.label}'
+                        : 'Temporizador de apagado',
+                    onPressed: onShowSleepTimer,
+                    colors: colors,
+                  );
+                },
               ),
             ],
           );
@@ -816,7 +1194,127 @@ class _PlaybackControls extends StatelessWidget {
   }
 }
 
-/// Layout vertical (Portrait)
+/// Fila inferior de utilidades estilo Spotify: Ecualizador / Crossfade a la
+/// izquierda, Cola de reproducción a la derecha.
+class _PlayerBottomActions extends StatelessWidget {
+  final LuminaColors colors;
+  final VoidCallback onShowEqualizer;
+  final VoidCallback onShowCrossfade;
+  final VoidCallback onShowQueue;
+
+  const _PlayerBottomActions({
+    required this.colors,
+    required this.onShowEqualizer,
+    required this.onShowCrossfade,
+    required this.onShowQueue,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ValueListenableBuilder<bool>(
+              valueListenable: EqualizerSettings.instance.enabled,
+              builder: (context, isEqEnabled, _) {
+                return IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        Icons.equalizer_rounded,
+                        size: 22,
+                        color: isEqEnabled
+                            ? colors.accentInk
+                            : colors.textSecondary,
+                      ),
+                      if (isEqEnabled)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: colors.accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  tooltip: isEqEnabled
+                      ? 'Ecualizador (activo)'
+                      : 'Ecualizador',
+                  onPressed: onShowEqualizer,
+                );
+              },
+            ),
+            ValueListenableBuilder<int>(
+              valueListenable:
+                  PlaybackTransitionSettings.instance.crossfadeSeconds,
+              builder: (context, crossfadeSecs, _) {
+                final active = crossfadeSecs > 0;
+                return IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  icon: Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      Icon(
+                        Icons.compare_arrows_rounded,
+                        size: 22,
+                        color: active ? colors.accentInk : colors.textSecondary,
+                      ),
+                      if (active)
+                        Positioned(
+                          right: -2,
+                          top: -2,
+                          child: Container(
+                            width: 6,
+                            height: 6,
+                            decoration: BoxDecoration(
+                              color: colors.accent,
+                              shape: BoxShape.circle,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                  tooltip: active
+                      ? 'Crossfade ($crossfadeSecs s)'
+                      : 'Crossfade y Fundidos',
+                  onPressed: onShowCrossfade,
+                );
+              },
+            ),
+          ],
+        ),
+        IconButton(
+          constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+          icon: Icon(
+            Icons.queue_music_rounded,
+            size: 22,
+            color: colors.textSecondary,
+          ),
+          tooltip: 'Cola de reproducción',
+          onPressed: onShowQueue,
+        ),
+      ],
+    );
+  }
+}
+
+/// Layout vertical (Portrait) fiel a Spotify Mobile.
 class _PortraitPlayerLayout extends StatelessWidget {
   final MediaItem item;
   final int songId;
@@ -827,6 +1325,9 @@ class _PortraitPlayerLayout extends StatelessWidget {
   final BoxConstraints constraints;
   final VoidCallback onShowQueue;
   final VoidCallback onShowEqualizer;
+  final VoidCallback onShowCrossfade;
+  final VoidCallback onShowSleepTimer;
+  final VoidCallback onShowMore;
 
   const _PortraitPlayerLayout({
     required this.item,
@@ -838,27 +1339,30 @@ class _PortraitPlayerLayout extends StatelessWidget {
     required this.constraints,
     required this.onShowQueue,
     required this.onShowEqualizer,
+    required this.onShowCrossfade,
+    required this.onShowSleepTimer,
+    required this.onShowMore,
   });
 
   @override
   Widget build(BuildContext context) {
-    final double artworkSize = (constraints.maxHeight * 0.40).clamp(
-      180.0,
-      360.0,
-    );
+    final double maxArtworkByWidth = constraints.maxWidth - 48;
+    final double maxArtworkByHeight = constraints.maxHeight * 0.42;
+    final double artworkSize = maxArtworkByWidth < maxArtworkByHeight
+        ? maxArtworkByWidth.clamp(180.0, 380.0)
+        : maxArtworkByHeight.clamp(180.0, 380.0);
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 8),
       child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _PlayerHeader(
             album: item.album,
             colors: colors,
             onClose: () => Navigator.pop(context),
-            onShowQueue: onShowQueue,
-            onShowEqualizer: onShowEqualizer,
+            onShowMore: onShowMore,
           ),
+          const Spacer(flex: 2),
           Center(
             child: _PlayerArtwork(
               songId: songId,
@@ -867,31 +1371,41 @@ class _PortraitPlayerLayout extends StatelessWidget {
               audioHandler: audioHandler,
             ),
           ),
-          _SongInfo(
+          const Spacer(flex: 2),
+          _SongInfoRow(
+            songId: songId,
             title: item.title,
             artist: item.artist,
+            isFavorite: favoriteIds.contains(songId),
+            onToggleFavorite: onToggleFavorite,
             colors: colors,
           ),
+          const SizedBox(height: 18),
           _IsolatedProgressBar(
             audioHandler: audioHandler,
             totalDuration: item.duration ?? Duration.zero,
             colors: colors,
           ),
+          const SizedBox(height: 8),
           _PlaybackControls(
             audioHandler: audioHandler,
-            songId: songId,
-            isFavorite: favoriteIds.contains(songId),
-            onToggleFavorite: onToggleFavorite,
+            onShowSleepTimer: onShowSleepTimer,
             colors: colors,
           ),
-          const SizedBox(height: 4),
+          const SizedBox(height: 12),
+          _PlayerBottomActions(
+            colors: colors,
+            onShowEqualizer: onShowEqualizer,
+            onShowCrossfade: onShowCrossfade,
+            onShowQueue: onShowQueue,
+          ),
         ],
       ),
     );
   }
 }
 
-/// Layout horizontal (Landscape adaptativo en dos columnas)
+/// Layout horizontal (Landscape adaptativo en dos columnas).
 class _LandscapePlayerLayout extends StatelessWidget {
   final MediaItem item;
   final int songId;
@@ -902,6 +1416,9 @@ class _LandscapePlayerLayout extends StatelessWidget {
   final BoxConstraints constraints;
   final VoidCallback onShowQueue;
   final VoidCallback onShowEqualizer;
+  final VoidCallback onShowCrossfade;
+  final VoidCallback onShowSleepTimer;
+  final VoidCallback onShowMore;
 
   const _LandscapePlayerLayout({
     required this.item,
@@ -913,6 +1430,9 @@ class _LandscapePlayerLayout extends StatelessWidget {
     required this.constraints,
     required this.onShowQueue,
     required this.onShowEqualizer,
+    required this.onShowCrossfade,
+    required this.onShowSleepTimer,
+    required this.onShowMore,
   });
 
   @override
@@ -948,12 +1468,14 @@ class _LandscapePlayerLayout extends StatelessWidget {
                   album: item.album,
                   colors: colors,
                   onClose: () => Navigator.pop(context),
-                  onShowQueue: onShowQueue,
-                  onShowEqualizer: onShowEqualizer,
+                  onShowMore: onShowMore,
                 ),
-                _SongInfo(
+                _SongInfoRow(
+                  songId: songId,
                   title: item.title,
                   artist: item.artist,
+                  isFavorite: favoriteIds.contains(songId),
+                  onToggleFavorite: onToggleFavorite,
                   colors: colors,
                 ),
                 _IsolatedProgressBar(
@@ -963,10 +1485,14 @@ class _LandscapePlayerLayout extends StatelessWidget {
                 ),
                 _PlaybackControls(
                   audioHandler: audioHandler,
-                  songId: songId,
-                  isFavorite: favoriteIds.contains(songId),
-                  onToggleFavorite: onToggleFavorite,
+                  onShowSleepTimer: onShowSleepTimer,
                   colors: colors,
+                ),
+                _PlayerBottomActions(
+                  colors: colors,
+                  onShowEqualizer: onShowEqualizer,
+                  onShowCrossfade: onShowCrossfade,
+                  onShowQueue: onShowQueue,
                 ),
               ],
             ),

@@ -1,12 +1,17 @@
 import 'dart:io';
 import 'dart:math';
+
 import 'package:flutter/material.dart';
-import 'package:on_audio_query/on_audio_query.dart';
 import 'package:image_picker/image_picker.dart';
+import 'package:on_audio_query/on_audio_query.dart';
+
 import '../models/playlist_model.dart';
+import '../theme/lumina_colors.dart';
+import '../theme/lumina_haptics.dart';
+import '../theme/lumina_shapes.dart';
 import '../widgets/cached_artwork.dart';
 
-/// Pantalla para crear o editar una lista de reproducción.
+/// Pantalla para crear o editar una lista de reproducción (estilo Spotify Mobile).
 class CreatePlaylistScreen extends StatefulWidget {
   final List<SongModel> availableSongs;
   final PlaylistModelCustom? initialPlaylist;
@@ -64,7 +69,7 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
         source: ImageSource.gallery,
         imageQuality: 85,
       );
-      if (picked != null) {
+      if (picked != null && mounted) {
         setState(() => _selectedCoverPath = picked.path);
       }
     } catch (e) {
@@ -72,43 +77,76 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
     }
   }
 
+  void _saveAndClose() {
+    LuminaHaptics.fire(context, HapticEvent.success);
+    final nameToUse = _nameController.text.trim().isEmpty
+        ? (widget.defaultName ?? 'Mi Lista')
+        : _nameController.text.trim();
+
+    Navigator.pop(
+      context,
+      PlaylistModelCustom(
+        id:
+            widget.initialPlaylist?.id ??
+            DateTime.now().millisecondsSinceEpoch.toString(),
+        name: nameToUse,
+        songs: List.from(_selectedSongs),
+        coverPath: _selectedCoverPath,
+      ),
+    );
+  }
+
+  void _toggleSong(SongModel song) {
+    LuminaHaptics.fire(context, HapticEvent.select);
+    setState(() {
+      if (_selectedIds.contains(song.id)) {
+        _selectedIds.remove(song.id);
+        _selectedSongs.removeWhere((s) => s.id == song.id);
+      } else {
+        _selectedIds.add(song.id);
+        _selectedSongs.add(song);
+      }
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: colors.background,
       appBar: AppBar(
         title: Text(
-          widget.initialPlaylist == null ? 'Nueva Lista' : 'Editar Lista',
-          style: const TextStyle(fontWeight: FontWeight.bold),
+          widget.initialPlaylist == null ? 'Nueva playlist' : 'Editar playlist',
+          style: textTheme.titleMedium?.copyWith(color: colors.textPrimary),
         ),
-        backgroundColor: Colors.transparent,
+        backgroundColor: colors.background,
         elevation: 0,
         actions: [
-          TextButton(
-            onPressed: () {
-              final nameToUse = _nameController.text.trim().isEmpty
-                  ? (widget.defaultName ?? "Mi Lista")
-                  : _nameController.text.trim();
-
-              Navigator.pop(
-                context,
-                PlaylistModelCustom(
-                  id:
-                      widget.initialPlaylist?.id ??
-                      DateTime.now().millisecondsSinceEpoch.toString(),
-                  name: nameToUse,
-                  songs: List.from(_selectedSongs),
-                  coverPath: _selectedCoverPath,
+          Padding(
+            padding: const EdgeInsetsDirectional.only(end: 12),
+            child: Center(
+              child: FilledButton(
+                onPressed: _saveAndClose,
+                style: FilledButton.styleFrom(
+                  backgroundColor: colors.accent,
+                  foregroundColor: colors.onAccent,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 8,
+                  ),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(shapes.pill),
+                  ),
                 ),
-              );
-            },
-            child: const Text(
-              'GUARDAR',
-              style: TextStyle(
-                color: Color(0xFF4CAF50),
-                fontWeight: FontWeight.bold,
+                child: Text(
+                  'Guardar',
+                  style: textTheme.labelLarge?.copyWith(
+                    color: colors.onAccent,
+                  ),
+                ),
               ),
             ),
           ),
@@ -117,7 +155,7 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
       body: Column(
         children: [
           Padding(
-            padding: const EdgeInsets.all(20.0),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 16),
             child: Row(
               children: [
                 Column(
@@ -126,44 +164,50 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                     GestureDetector(
                       onTap: _pickCoverImage,
                       child: Stack(
+                        clipBehavior: Clip.none,
                         children: [
                           Container(
-                            width: 100,
-                            height: 100,
+                            width: 96,
+                            height: 96,
                             decoration: BoxDecoration(
-                              color: colorScheme.surface,
-                              borderRadius: BorderRadius.circular(15),
+                              color: colors.surfaceHighest,
+                              borderRadius: BorderRadius.circular(
+                                shapes.artworkLarge,
+                              ),
                               boxShadow: [
                                 BoxShadow(
-                                  color: Colors.black.withValues(alpha: 0.1),
-                                  blurRadius: 10,
+                                  color: colors.shadow,
+                                  blurRadius: 12,
+                                  offset: const Offset(0, 6),
                                 ),
                               ],
                             ),
                             child: ClipRRect(
-                              borderRadius: BorderRadius.circular(15),
+                              borderRadius: BorderRadius.circular(
+                                shapes.artworkLarge,
+                              ),
                               child:
                                   _selectedCoverPath != null &&
                                       _selectedCoverPath!.isNotEmpty
                                   ? Image.file(
                                       File(_selectedCoverPath!),
                                       fit: BoxFit.cover,
-                                      width: 100,
-                                      height: 100,
+                                      width: 96,
+                                      height: 96,
                                       cacheWidth: 260,
                                       cacheHeight: 260,
                                       gaplessPlayback: true,
-                                      errorBuilder: (_, _, _) => const Icon(
+                                      errorBuilder: (_, _, _) => Icon(
                                         Icons.image_search_rounded,
-                                        size: 40,
-                                        color: Colors.grey,
+                                        size: 36,
+                                        color: colors.textSecondary,
                                       ),
                                     )
                                   : _selectedSongs.isEmpty
-                                  ? const Icon(
-                                      Icons.image_search_rounded,
-                                      size: 40,
-                                      color: Colors.grey,
+                                  ? Icon(
+                                      Icons.music_note_rounded,
+                                      size: 38,
+                                      color: colors.textSecondary,
                                     )
                                   : GridView.builder(
                                       physics:
@@ -182,21 +226,20 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                                     ),
                             ),
                           ),
-                          // Botón de cámara superpuesto
                           Positioned(
-                            bottom: 0,
-                            right: 0,
+                            bottom: -4,
+                            right: -4,
                             child: Container(
                               width: 30,
                               height: 30,
                               decoration: BoxDecoration(
-                                color: const Color(0xFF4CAF50),
-                                borderRadius: BorderRadius.circular(8),
+                                color: colors.accent,
+                                shape: BoxShape.circle,
                               ),
-                              child: const Icon(
+                              child: Icon(
                                 Icons.camera_alt_rounded,
-                                color: Colors.white,
-                                size: 18,
+                                color: colors.onAccent,
+                                size: 16,
                               ),
                             ),
                           ),
@@ -204,33 +247,36 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                       ),
                     ),
                     const SizedBox(height: 8),
-                    const Text(
-                      'Añadir portada',
-                      style: TextStyle(
-                        color: Color(0xFF4CAF50),
-                        fontSize: 12,
-                        fontWeight: FontWeight.w500,
+                    Text(
+                      'Portada',
+                      style: textTheme.labelMedium?.copyWith(
+                        color: colors.accentInk,
                       ),
                     ),
                   ],
                 ),
-                const SizedBox(width: 20),
+                const SizedBox(width: 16),
                 Expanded(
                   child: TextField(
                     controller: _nameController,
                     autofocus: widget.initialPlaylist == null,
-                    style: TextStyle(
-                      fontSize: 20,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
+                    style: textTheme.titleLarge?.copyWith(
+                      color: colors.textPrimary,
                     ),
                     decoration: InputDecoration(
-                      hintText: 'Nombre de la lista (Opcional)',
-                      hintStyle: TextStyle(
-                        color: colorScheme.onSurface.withValues(alpha: 0.3),
+                      hintText: 'Nombre de la playlist',
+                      hintStyle: textTheme.titleLarge?.copyWith(
+                        color: colors.textTertiary,
+                        fontWeight: FontWeight.w500,
                       ),
-                      border: UnderlineInputBorder(
-                        borderSide: BorderSide(color: colorScheme.primary),
+                      enabledBorder: UnderlineInputBorder(
+                        borderSide: BorderSide(color: colors.hairline),
+                      ),
+                      focusedBorder: UnderlineInputBorder(
+                        borderSide: BorderSide(
+                          color: colors.accent,
+                          width: 2,
+                        ),
                       ),
                     ),
                   ),
@@ -239,75 +285,83 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
             ),
           ),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 0),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 8),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 15),
+              height: 44,
+              padding: const EdgeInsetsDirectional.only(start: 12, end: 4),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surface,
-                borderRadius: BorderRadius.circular(20),
+                color: colors.surfaceAlt,
+                borderRadius: BorderRadius.circular(shapes.field),
               ),
-              child: TextField(
-                controller: _searchController,
-                onChanged: (value) => setState(() => _searchQuery = value),
-                style: TextStyle(
-                  color: Theme.of(context).colorScheme.onSurface,
-                ),
-                decoration: InputDecoration(
-                  hintText: 'Buscar canción...',
-                  hintStyle: TextStyle(
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.5),
+              child: Row(
+                children: [
+                  Icon(
+                    Icons.search_rounded,
+                    color: colors.textSecondary,
+                    size: 20,
                   ),
-                  border: InputBorder.none,
-                  icon: Icon(
-                    Icons.search,
-                    color: Theme.of(
-                      context,
-                    ).colorScheme.onSurface.withValues(alpha: 0.5),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (value) =>
+                          setState(() => _searchQuery = value),
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colors.textPrimary,
+                      ),
+                      decoration: InputDecoration(
+                        hintText: 'Buscar canciones...',
+                        hintStyle: textTheme.bodyMedium?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                        border: InputBorder.none,
+                        isDense: true,
+                        contentPadding: EdgeInsets.zero,
+                      ),
+                    ),
                   ),
-                  suffixIcon: _searchQuery.isNotEmpty
-                      ? IconButton(
-                          icon: Icon(
-                            Icons.close_rounded,
-                            size: 18,
-                            color: Theme.of(
-                              context,
-                            ).colorScheme.onSurface.withValues(alpha: 0.6),
-                          ),
-                          tooltip: 'Limpiar búsqueda',
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _searchQuery = '');
-                          },
-                        )
-                      : null,
-                ),
+                  if (_searchQuery.isNotEmpty)
+                    IconButton(
+                      constraints: const BoxConstraints(
+                        minWidth: 40,
+                        minHeight: 40,
+                      ),
+                      icon: Icon(
+                        Icons.close_rounded,
+                        size: 18,
+                        color: colors.textSecondary,
+                      ),
+                      tooltip: 'Limpiar búsqueda',
+                      onPressed: () {
+                        _searchController.clear();
+                        setState(() => _searchQuery = '');
+                      },
+                    ),
+                ],
               ),
             ),
           ),
-          const SizedBox(height: 10),
-          const Divider(),
           Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
+            padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 16, 8),
             child: Row(
               children: [
                 Text(
                   'Seleccionar canciones',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: colorScheme.onSurface,
+                  style: textTheme.titleSmall?.copyWith(
+                    color: colors.textPrimary,
                   ),
                 ),
                 const Spacer(),
                 Text(
                   '${_selectedSongs.length} seleccionadas',
-                  style: const TextStyle(color: Color(0xFF4CAF50)),
+                  style: textTheme.labelMedium?.copyWith(
+                    color: colors.accentInk,
+                  ),
                 ),
               ],
             ),
           ),
+          Divider(color: colors.hairline),
           Expanded(
             child: Builder(
               builder: (context) {
@@ -320,56 +374,85 @@ class _CreatePlaylistScreenState extends State<CreatePlaylistScreen> {
                       }).toList();
 
                 if (filteredSongs.isEmpty) {
-                  return const Center(child: Text("Sin resultados"));
+                  return Center(
+                    child: Text(
+                      'Sin resultados',
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colors.textSecondary,
+                      ),
+                    ),
+                  );
                 }
 
                 return ListView.builder(
-                  itemExtent: 72.0,
+                  itemExtent: 64.0,
                   cacheExtent: 250,
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
                   itemCount: filteredSongs.length,
                   itemBuilder: (context, index) {
                     final song = filteredSongs[index];
                     final isSelected = _selectedIds.contains(song.id);
-                    return CheckboxListTile(
-                      value: isSelected,
-                      activeColor: const Color(0xFF4CAF50),
-                      checkboxShape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      title: Text(
-                        _titleOf(song),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: colorScheme.onSurface),
-                      ),
-                      subtitle: Text(
-                        _artistOf(song),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(
-                          color: colorScheme.onSurface.withValues(alpha: 0.5),
+                    return InkWell(
+                      onTap: () => _toggleSong(song),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.fromSTEB(
+                          16,
+                          6,
+                          16,
+                          6,
+                        ),
+                        child: Row(
+                          children: [
+                            CachedArtwork(
+                              songId: song.id,
+                              width: 48,
+                              height: 48,
+                              borderRadius: shapes.artworkSmall,
+                              size: 150,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Column(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    _titleOf(song),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.bodyLarge?.copyWith(
+                                      color: isSelected
+                                          ? colors.accentInk
+                                          : colors.textPrimary,
+                                      fontWeight: isSelected
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                                  ),
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    _artistOf(song),
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Icon(
+                              isSelected
+                                  ? Icons.check_circle_rounded
+                                  : Icons.add_circle_outline_rounded,
+                              color: isSelected
+                                  ? colors.accent
+                                  : colors.textSecondary,
+                              size: 24,
+                            ),
+                          ],
                         ),
                       ),
-                      secondary: CachedArtwork(
-                        songId: song.id,
-                        width: 50,
-                        height: 50,
-                        borderRadius: 10,
-                        size: 150,
-                      ),
-                      onChanged: (val) {
-                        setState(() {
-                          if (val == true) {
-                            if (_selectedIds.add(song.id)) {
-                              _selectedSongs.add(song);
-                            }
-                          } else {
-                            _selectedIds.remove(song.id);
-                            _selectedSongs.removeWhere((s) => s.id == song.id);
-                          }
-                        });
-                      },
                     );
                   },
                 );

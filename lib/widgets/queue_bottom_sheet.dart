@@ -1,6 +1,8 @@
 import 'dart:async';
-import 'package:flutter/material.dart';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/material.dart';
+
 import '../services/audio_handler.dart';
 import '../services/sleep_timer_service.dart';
 import '../theme/lumina_colors.dart';
@@ -8,14 +10,14 @@ import '../theme/lumina_haptics.dart';
 import '../theme/lumina_shapes.dart';
 import 'cached_artwork.dart';
 
-/// Modal estilo Spotify para visualizar y gestionar la "Fila de reproducción" (Cola).
+/// Modal estilo Spotify Mobile para visualizar y gestionar la "Fila de reproducción" (Cola).
 class QueueBottomSheet extends StatefulWidget {
   final AudioHandler audioHandler;
 
   const QueueBottomSheet({super.key, required this.audioHandler});
 
   static void show(BuildContext context, AudioHandler audioHandler) {
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
@@ -109,8 +111,9 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
     final timerService = SleepTimerService.instance;
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
 
-    showModalBottomSheet(
+    showModalBottomSheet<void>(
       context: context,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
@@ -121,7 +124,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
               top: Radius.circular(shapes.sheet),
             ),
           ),
-          padding: const EdgeInsets.symmetric(vertical: 20, horizontal: 16),
+          padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 16),
           child: SafeArea(
             child: Column(
               mainAxisSize: MainAxisSize.min,
@@ -130,20 +133,18 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                   width: 36,
                   height: 4,
                   decoration: BoxDecoration(
-                    color: colors.hairline,
-                    borderRadius: BorderRadius.circular(2),
+                    color: colors.borderMuted,
+                    borderRadius: BorderRadius.circular(shapes.pill),
                   ),
                 ),
                 const SizedBox(height: 16),
                 Text(
                   'Temporizador de apagado',
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
+                  style: textTheme.titleMedium?.copyWith(
                     color: colors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 16),
+                const SizedBox(height: 12),
                 _timerOption(ctx, '15 minutos', const Duration(minutes: 15)),
                 _timerOption(ctx, '30 minutos', const Duration(minutes: 30)),
                 _timerOption(ctx, '45 minutos', const Duration(minutes: 45)),
@@ -151,11 +152,13 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                 ListTile(
                   leading: Icon(
                     Icons.music_off_rounded,
-                    color: colors.accent,
+                    color: colors.textSecondary,
                   ),
                   title: Text(
                     'Al final de esta canción',
-                    style: TextStyle(color: colors.textPrimary),
+                    style: textTheme.bodyLarge?.copyWith(
+                      color: colors.textPrimary,
+                    ),
                   ),
                   onTap: () {
                     timerService.startEndOfSongTimer(widget.audioHandler);
@@ -165,15 +168,15 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                 ),
                 if (timerService.isActive)
                   ListTile(
-                    leading: const Icon(
+                    leading: Icon(
                       Icons.close_rounded,
-                      color: Colors.redAccent,
+                      color: colors.error,
                     ),
-                    title: const Text(
+                    title: Text(
                       'Desactivar temporizador',
-                      style: TextStyle(
-                        color: Colors.redAccent,
-                        fontWeight: FontWeight.bold,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colors.error,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
                     onTap: () {
@@ -192,9 +195,13 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
 
   Widget _timerOption(BuildContext ctx, String title, Duration duration) {
     final colors = LuminaColors.of(ctx);
+    final textTheme = Theme.of(ctx).textTheme;
     return ListTile(
-      leading: Icon(Icons.timer_outlined, color: colors.accent),
-      title: Text(title, style: TextStyle(color: colors.textPrimary)),
+      leading: Icon(Icons.bedtime_outlined, color: colors.textSecondary),
+      title: Text(
+        title,
+        style: textTheme.bodyLarge?.copyWith(color: colors.textPrimary),
+      ),
       onTap: () {
         SleepTimerService.instance.startTimer(duration, widget.audioHandler);
         Navigator.pop(ctx);
@@ -207,11 +214,9 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
   Widget build(BuildContext context) {
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textTheme = Theme.of(context).textTheme;
     final bg = colors.surfaceElevated;
     final cardBg = colors.surface;
-    final onSurface = colors.textPrimary;
-    final accentGreen = colors.accent;
 
     return ValueListenableBuilder<int>(
       valueListenable: _handler.queueRevision,
@@ -224,7 +229,6 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
             final effectiveItems = _handler.effectiveQueueItems;
             final currentEffectiveIdx = _handler.currentEffectiveQueueIndex;
 
-            // Canciones que van a continuación en la fila (después de la actual)
             final upcomingIndices = <int>[];
             if (currentEffectiveIdx != -1 &&
                 currentEffectiveIdx < effectiveItems.length - 1) {
@@ -250,20 +254,17 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    // Manija de arrastre
                     Center(
                       child: Container(
                         width: 36,
                         height: 4,
                         margin: const EdgeInsets.only(top: 12, bottom: 14),
                         decoration: BoxDecoration(
-                          color: onSurface.withValues(alpha: 0.2),
-                          borderRadius: BorderRadius.circular(2),
+                          color: colors.borderMuted,
+                          borderRadius: BorderRadius.circular(shapes.pill),
                         ),
                       ),
                     ),
-
-                    // Título y subtítulo estilo Spotify
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 20),
                       child: Column(
@@ -271,27 +272,24 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                         children: [
                           Text(
                             'Fila de reproducción',
-                            style: TextStyle(
-                              fontSize: 22,
-                              fontWeight: FontWeight.bold,
-                              color: onSurface,
+                            style: textTheme.titleLarge?.copyWith(
+                              color: colors.textPrimary,
                             ),
                           ),
                           const SizedBox(height: 2),
                           RichText(
                             text: TextSpan(
-                              style: TextStyle(
-                                fontSize: 13,
-                                color: onSurface.withValues(alpha: 0.6),
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colors.textSecondary,
                               ),
                               children: [
                                 const TextSpan(text: 'Reproduciendo '),
                                 TextSpan(
                                   text:
                                       currentMediaItem?.title ?? 'Lumina Music',
-                                  style: TextStyle(
-                                    fontWeight: FontWeight.bold,
-                                    color: onSurface,
+                                  style: textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w700,
+                                    color: colors.textPrimary,
                                   ),
                                 ),
                               ],
@@ -302,26 +300,14 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                         ],
                       ),
                     ),
-
                     const SizedBox(height: 12),
-
-                    // Tarjeta de la canción en reproducción actual
                     if (currentMediaItem != null)
                       Container(
                         margin: const EdgeInsets.symmetric(horizontal: 16),
                         padding: const EdgeInsets.all(10),
                         decoration: BoxDecoration(
                           color: cardBg,
-                          borderRadius: BorderRadius.circular(14),
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withValues(
-                                alpha: isDark ? 0.3 : 0.05,
-                              ),
-                              blurRadius: 8,
-                              offset: const Offset(0, 3),
-                            ),
-                          ],
+                          borderRadius: BorderRadius.circular(shapes.card),
                         ),
                         child: Row(
                           children: [
@@ -329,16 +315,16 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                               songId: int.tryParse(currentMediaItem.id) ?? 0,
                               width: 48,
                               height: 48,
-                              borderRadius: 8,
+                              borderRadius: shapes.artworkSmall,
                               size: 150,
                               nullArtworkWidget: Container(
                                 width: 48,
                                 height: 48,
-                                color: accentGreen.withValues(alpha: 0.15),
+                                color: colors.surfaceHighest,
                                 child: Icon(
-                                  Icons.music_note,
-                                  color: accentGreen,
-                                  size: 26,
+                                  Icons.music_note_rounded,
+                                  color: colors.accent,
+                                  size: 24,
                                 ),
                               ),
                             ),
@@ -347,54 +333,64 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Text(
-                                    currentMediaItem.title,
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 15,
-                                      fontWeight: FontWeight.bold,
-                                      color: colors.accentInk,
-                                    ),
+                                  Row(
+                                    children: [
+                                      Icon(
+                                        Icons.graphic_eq_rounded,
+                                        size: 15,
+                                        color: colors.accentInk,
+                                      ),
+                                      const SizedBox(width: 5),
+                                      Expanded(
+                                        child: Text(
+                                          currentMediaItem.title,
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: textTheme.bodyLarge?.copyWith(
+                                            fontWeight: FontWeight.w700,
+                                            color: colors.accentInk,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                   const SizedBox(height: 2),
                                   Text(
                                     currentMediaItem.artist ?? 'Desconocido',
                                     maxLines: 1,
                                     overflow: TextOverflow.ellipsis,
-                                    style: TextStyle(
-                                      fontSize: 13,
-                                      color: onSurface.withValues(alpha: 0.6),
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.textSecondary,
                                     ),
                                   ),
                                 ],
                               ),
                             ),
-                            // Botón Play/Pause aislado: solo este botón escucha playbackState
                             StreamBuilder<PlaybackState>(
                               stream: widget.audioHandler.playbackState,
                               builder: (context, playbackSnapshot) {
                                 final isPlaying =
                                     playbackSnapshot.data?.playing ?? false;
-                                return GestureDetector(
-                                  onTap: () => _handlePlayPause(isPlaying),
-                                  child: Container(
-                                    width: 38,
-                                    height: 38,
-                                    decoration: BoxDecoration(
-                                      shape: BoxShape.circle,
-                                      color: isDark
-                                          ? Colors.white
-                                          : Colors.black87,
-                                    ),
-                                    child: Icon(
-                                      isPlaying
-                                          ? Icons.pause_rounded
-                                          : Icons.play_arrow_rounded,
-                                      color: isDark
-                                          ? Colors.black
-                                          : Colors.white,
-                                      size: 22,
+                                return Semantics(
+                                  button: true,
+                                  label: isPlaying ? 'Pausar' : 'Reproducir',
+                                  child: InkWell(
+                                    customBorder: const CircleBorder(),
+                                    onTap: () => _handlePlayPause(isPlaying),
+                                    child: Container(
+                                      width: 40,
+                                      height: 40,
+                                      decoration: BoxDecoration(
+                                        shape: BoxShape.circle,
+                                        color: colors.playerPlayBg,
+                                      ),
+                                      child: Icon(
+                                        isPlaying
+                                            ? Icons.pause_rounded
+                                            : Icons.play_arrow_rounded,
+                                        color: colors.playerPlayFg,
+                                        size: 22,
+                                      ),
                                     ),
                                   ),
                                 );
@@ -403,10 +399,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                           ],
                         ),
                       ),
-
                     const SizedBox(height: 14),
-
-                    // Encabezado de la fila siguiente (escucha solo shuffleMode)
                     Padding(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 20,
@@ -423,32 +416,29 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                             children: [
                               Icon(
                                 isShuffle
-                                    ? Icons.shuffle
+                                    ? Icons.shuffle_rounded
                                     : Icons.format_list_bulleted_rounded,
                                 size: 16,
                                 color: isShuffle
-                                    ? accentGreen
-                                    : onSurface.withValues(alpha: 0.6),
+                                    ? colors.accentInk
+                                    : colors.textSecondary,
                               ),
                               const SizedBox(width: 8),
                               Text(
                                 isShuffle
                                     ? 'Reproduciendo en modo aleatorio'
                                     : 'A continuación en la fila',
-                                style: TextStyle(
-                                  fontSize: 13,
-                                  fontWeight: FontWeight.w600,
+                                style: textTheme.labelMedium?.copyWith(
                                   color: isShuffle
-                                      ? accentGreen
-                                      : onSurface.withValues(alpha: 0.7),
+                                      ? colors.accentInk
+                                      : colors.textSecondary,
                                 ),
                               ),
                               const Spacer(),
                               Text(
                                 '${upcomingIndices.length} restantes',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: onSurface.withValues(alpha: 0.45),
+                                style: textTheme.labelSmall?.copyWith(
+                                  color: colors.textTertiary,
                                 ),
                               ),
                             ],
@@ -456,10 +446,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                         },
                       ),
                     ),
-
-                    const Divider(height: 14, thickness: 0.5),
-
-                    // Lista interactiva y reordenable (aislada de playbackState)
+                    Divider(height: 14, color: colors.hairline),
                     Expanded(
                       child: upcomingIndices.isEmpty
                           ? Center(
@@ -469,14 +456,13 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                   Icon(
                                     Icons.queue_music_rounded,
                                     size: 48,
-                                    color: onSurface.withValues(alpha: 0.25),
+                                    color: colors.textTertiary,
                                   ),
                                   const SizedBox(height: 10),
                                   Text(
                                     'No hay más canciones en la fila',
-                                    style: TextStyle(
-                                      fontSize: 14,
-                                      color: onSurface.withValues(alpha: 0.5),
+                                    style: textTheme.bodyMedium?.copyWith(
+                                      color: colors.textSecondary,
                                     ),
                                   ),
                                 ],
@@ -527,20 +513,16 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                         songId: int.tryParse(item.id) ?? 0,
                                         width: 44,
                                         height: 44,
-                                        borderRadius: 6,
+                                        borderRadius: shapes.artworkSmall,
                                         size: 120,
                                         nullArtworkWidget: Container(
                                           width: 44,
                                           height: 44,
-                                          color: onSurface.withValues(
-                                            alpha: 0.08,
-                                          ),
+                                          color: colors.surfaceHighest,
                                           child: Icon(
-                                            Icons.music_note,
+                                            Icons.music_note_rounded,
                                             size: 20,
-                                            color: onSurface.withValues(
-                                              alpha: 0.4,
-                                            ),
+                                            color: colors.textSecondary,
                                           ),
                                         ),
                                       ),
@@ -551,11 +533,10 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                               item.title,
                                               maxLines: 1,
                                               overflow: TextOverflow.ellipsis,
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                color: onSurface,
-                                              ),
+                                              style: textTheme.bodyLarge
+                                                  ?.copyWith(
+                                                    color: colors.textPrimary,
+                                                  ),
                                             ),
                                           ),
                                           if (isQueued) ...[
@@ -567,19 +548,20 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                                     vertical: 2,
                                                   ),
                                               decoration: BoxDecoration(
-                                                color: accentGreen.withValues(
-                                                  alpha: 0.16,
-                                                ),
+                                                color: colors.accentSoft,
                                                 borderRadius:
-                                                    BorderRadius.circular(6),
+                                                    BorderRadius.circular(
+                                                      shapes.badge,
+                                                    ),
                                               ),
                                               child: Text(
                                                 'En cola',
-                                                style: TextStyle(
-                                                  fontSize: 10,
-                                                  fontWeight: FontWeight.w700,
-                                                  color: colors.accentInk,
-                                                ),
+                                                style: textTheme.labelSmall
+                                                    ?.copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      color: colors.accentInk,
+                                                    ),
                                               ),
                                             ),
                                           ],
@@ -589,11 +571,8 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                         item.artist ?? 'Desconocido',
                                         maxLines: 1,
                                         overflow: TextOverflow.ellipsis,
-                                        style: TextStyle(
-                                          fontSize: 12,
-                                          color: onSurface.withValues(
-                                            alpha: 0.55,
-                                          ),
+                                        style: textTheme.bodySmall?.copyWith(
+                                          color: colors.textSecondary,
                                         ),
                                       ),
                                       trailing: Row(
@@ -603,9 +582,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                             icon: Icon(
                                               Icons.close_rounded,
                                               size: 18,
-                                              color: onSurface.withValues(
-                                                alpha: 0.35,
-                                              ),
+                                              color: colors.textTertiary,
                                             ),
                                             tooltip: 'Quitar de la fila',
                                             onPressed: () =>
@@ -620,9 +597,7 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                                   ),
                                               child: Icon(
                                                 Icons.drag_handle_rounded,
-                                                color: onSurface.withValues(
-                                                  alpha: 0.35,
-                                                ),
+                                                color: colors.textTertiary,
                                                 size: 22,
                                               ),
                                             ),
@@ -636,8 +611,6 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                               ),
                             ),
                     ),
-
-                    // Barra inferior de botones cápsula (Modo aleatorio y Temporizador)
                     Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 16,
@@ -646,15 +619,11 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                       decoration: BoxDecoration(
                         color: bg,
                         border: Border(
-                          top: BorderSide(
-                            color: onSurface.withValues(alpha: 0.08),
-                            width: 1,
-                          ),
+                          top: BorderSide(color: colors.hairline, width: 1),
                         ),
                       ),
                       child: Row(
                         children: [
-                          // Botón: Modo aleatorio (aislado en su propio StreamBuilder)
                           Expanded(
                             child: StreamBuilder<PlaybackState>(
                               stream: widget.audioHandler.playbackState,
@@ -665,45 +634,42 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                                     AudioServiceShuffleMode.none;
                                 return InkWell(
                                   onTap: () => _handleToggleShuffle(isShuffle),
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(
+                                    shapes.pill,
+                                  ),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 10,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: cardBg,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: isShuffle
-                                          ? Border.all(
-                                              color: accentGreen,
-                                              width: 1.5,
-                                            )
-                                          : null,
+                                      color: isShuffle
+                                          ? colors.accent
+                                          : cardBg,
+                                      borderRadius: BorderRadius.circular(
+                                        shapes.pill,
+                                      ),
                                     ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
                                         Icon(
-                                          Icons.shuffle,
+                                          Icons.shuffle_rounded,
                                           color: isShuffle
-                                              ? accentGreen
-                                              : onSurface.withValues(
-                                                  alpha: 0.6,
-                                                ),
-                                          size: 20,
+                                              ? colors.onAccent
+                                              : colors.textPrimary,
+                                          size: 18,
                                         ),
-                                        const SizedBox(height: 3),
+                                        const SizedBox(width: 6),
                                         Text(
-                                          'Modo aleatorio',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: isShuffle
-                                                ? accentGreen
-                                                : onSurface.withValues(
-                                                    alpha: 0.7,
-                                                  ),
-                                          ),
+                                          'Aleatorio',
+                                          style: textTheme.labelMedium
+                                              ?.copyWith(
+                                                fontWeight: FontWeight.w700,
+                                                color: isShuffle
+                                                    ? colors.onAccent
+                                                    : colors.textPrimary,
+                                              ),
                                         ),
                                       ],
                                     ),
@@ -713,7 +679,6 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                             ),
                           ),
                           const SizedBox(width: 12),
-                          // Botón: Temporizador
                           ValueListenableBuilder<int?>(
                             valueListenable: SleepTimerService
                                 .instance
@@ -727,44 +692,45 @@ class _QueueBottomSheetState extends State<QueueBottomSheet> {
                               return Expanded(
                                 child: InkWell(
                                   onTap: () => _showSleepTimerModal(context),
-                                  borderRadius: BorderRadius.circular(12),
+                                  borderRadius: BorderRadius.circular(
+                                    shapes.pill,
+                                  ),
                                   child: Container(
                                     padding: const EdgeInsets.symmetric(
                                       vertical: 10,
                                     ),
                                     decoration: BoxDecoration(
-                                      color: cardBg,
-                                      borderRadius: BorderRadius.circular(12),
-                                      border: isTimerActive
-                                          ? Border.all(
-                                              color: accentGreen,
-                                              width: 1.5,
-                                            )
-                                          : null,
+                                      color: isTimerActive
+                                          ? colors.accent
+                                          : cardBg,
+                                      borderRadius: BorderRadius.circular(
+                                        shapes.pill,
+                                      ),
                                     ),
-                                    child: Column(
-                                      mainAxisSize: MainAxisSize.min,
+                                    child: Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
                                       children: [
                                         Icon(
-                                          Icons.timer_outlined,
+                                          Icons.bedtime_outlined,
                                           color: isTimerActive
-                                              ? accentGreen
-                                              : onSurface.withValues(
-                                                  alpha: 0.6,
-                                                ),
-                                          size: 20,
+                                              ? colors.onAccent
+                                              : colors.textPrimary,
+                                          size: 18,
                                         ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          timerLabel,
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            fontWeight: FontWeight.w600,
-                                            color: isTimerActive
-                                                ? accentGreen
-                                                : onSurface.withValues(
-                                                    alpha: 0.7,
-                                                  ),
+                                        const SizedBox(width: 6),
+                                        Flexible(
+                                          child: Text(
+                                            timerLabel,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: textTheme.labelMedium
+                                                ?.copyWith(
+                                                  fontWeight: FontWeight.w700,
+                                                  color: isTimerActive
+                                                      ? colors.onAccent
+                                                      : colors.textPrimary,
+                                                ),
                                           ),
                                         ),
                                       ],

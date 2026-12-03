@@ -1,13 +1,15 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:ota_update/ota_update.dart';
+
 import '../modelos/modelo_info_actualizacion.dart';
 import '../theme/lumina_colors.dart';
 import '../theme/lumina_haptics.dart';
 import '../theme/lumina_shapes.dart';
 
-/// Diálogo elegante y adaptativo para presentar nuevas actualizaciones de Lumina Player,
-/// descargar el APK en segundo plano con indicador de porcentaje y disparar el instalador nativo.
+/// Diálogo adaptativo estilo Spotify Mobile para presentar nuevas actualizaciones
+/// de Lumina Player, descargar el APK en segundo plano y lanzar el instalador nativo.
 class DialogoActualizacion extends StatefulWidget {
   final ModeloInfoActualizacion info;
 
@@ -68,17 +70,14 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     _progreso = (p / 100.0).clamp(0.0, 1.0);
                     _estadoMensaje = 'Descargando: ${p.toInt()}%';
                   });
-                  break;
                 case OtaStatus.INSTALLING:
                   setState(() {
                     _progreso = 1.0;
                     _estadoMensaje = 'Abriendo instalador del sistema...';
                   });
                   LuminaHaptics.fire(context, HapticEvent.success);
-                  break;
                 case OtaStatus.INSTALLATION_DONE:
                   setState(() => _estadoMensaje = 'Instalación finalizada.');
-                  break;
                 case OtaStatus.INSTALLATION_ERROR:
                   LuminaHaptics.fire(context, HapticEvent.reject);
                   setState(() {
@@ -86,7 +85,6 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     _errorMensaje =
                         'No se pudo iniciar el instalador. Verifica los permisos de instalación de la app.';
                   });
-                  break;
                 case OtaStatus.PERMISSION_NOT_GRANTED_ERROR:
                   LuminaHaptics.fire(context, HapticEvent.reject);
                   setState(() {
@@ -94,7 +92,6 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     _errorMensaje =
                         'Permiso denegado para instalar fuentes desconocidas. Concede el permiso en Ajustes de Android.';
                   });
-                  break;
                 case OtaStatus.DOWNLOAD_ERROR:
                   LuminaHaptics.fire(context, HapticEvent.reject);
                   setState(() {
@@ -102,7 +99,6 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     _errorMensaje =
                         'Error de conexión al descargar la actualización. Revisa tu red.';
                   });
-                  break;
                 case OtaStatus.INTERNAL_ERROR:
                   LuminaHaptics.fire(context, HapticEvent.reject);
                   setState(() {
@@ -110,10 +106,8 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     _errorMensaje =
                         'Error interno del actualizador: ${event.value ?? ""}';
                   });
-                  break;
                 case OtaStatus.ALREADY_RUNNING_ERROR:
                   setState(() => _estadoMensaje = 'Descarga en curso...');
-                  break;
                 case OtaStatus.CHECKSUM_ERROR:
                   LuminaHaptics.fire(context, HapticEvent.reject);
                   setState(() {
@@ -121,13 +115,11 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     _errorMensaje =
                         'Error de verificación en el archivo descargado. Intenta de nuevo.';
                   });
-                  break;
                 case OtaStatus.CANCELED:
                   setState(() {
                     _descargando = false;
                     _estadoMensaje = 'Descarga cancelada.';
                   });
-                  break;
               }
             },
             onError: (dynamic error) {
@@ -153,6 +145,7 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
   Widget build(BuildContext context) {
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
     final tamano = widget.info.tamanoLegible;
 
     return Dialog(
@@ -161,7 +154,7 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
       child: Container(
         decoration: BoxDecoration(
           color: colors.surfaceElevated,
-          borderRadius: BorderRadius.circular(shapes.card + 4),
+          borderRadius: BorderRadius.circular(shapes.sheet),
           border: Border.all(color: colors.hairline, width: 1.0),
           boxShadow: [
             BoxShadow(
@@ -176,25 +169,20 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            // Cabecera con icono estilizado y datos de versión
             Row(
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 46,
+                  height: 46,
                   decoration: BoxDecoration(
                     color: colors.accentSoft,
-                    borderRadius: BorderRadius.circular(shapes.artworkSmall),
-                    border: Border.all(
-                      color: colors.accent.withValues(alpha: 0.25),
-                      width: 1,
-                    ),
+                    borderRadius: BorderRadius.circular(shapes.artworkMedium),
                   ),
                   child: Icon(
                     Icons.system_update_rounded,
                     color: colors.accent,
-                    size: 26,
+                    size: 24,
                   ),
                 ),
                 const SizedBox(width: 14),
@@ -204,15 +192,15 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                     children: [
                       Text(
                         'Actualización disponible',
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 17,
+                        style: textTheme.titleMedium?.copyWith(
                           color: colors.textPrimary,
-                          letterSpacing: -0.2,
                         ),
                       ),
-                      const SizedBox(height: 3),
-                      Row(
+                      const SizedBox(height: 4),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -220,28 +208,23 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                               vertical: 2,
                             ),
                             decoration: BoxDecoration(
-                              color: colors.surfaceHighest,
-                              borderRadius: BorderRadius.circular(6),
+                              color: colors.surface,
+                              borderRadius: BorderRadius.circular(shapes.badge),
                             ),
                             child: Text(
                               'v${widget.info.versionActual} ➜ v${widget.info.versionRemota}',
-                              style: TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
+                              style: textTheme.labelMedium?.copyWith(
                                 color: colors.accentInk,
                               ),
                             ),
                           ),
-                          if (tamano.isNotEmpty) ...[
-                            const SizedBox(width: 6),
+                          if (tamano.isNotEmpty)
                             Text(
                               '($tamano)',
-                              style: TextStyle(
-                                fontSize: 12,
+                              style: textTheme.bodySmall?.copyWith(
                                 color: colors.textTertiary,
                               ),
                             ),
-                          ],
                         ],
                       ),
                     ],
@@ -250,13 +233,9 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
               ],
             ),
             const SizedBox(height: 18),
-
-            // Sección de notas de versión
             Text(
               'Novedades de esta versión:',
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontSize: 13,
+              style: textTheme.titleSmall?.copyWith(
                 color: colors.textSecondary,
               ),
             ),
@@ -265,9 +244,9 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
               constraints: const BoxConstraints(maxHeight: 150),
               padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
               decoration: BoxDecoration(
-                color: colors.surfaceHighest,
+                color: colors.surface,
                 borderRadius: BorderRadius.circular(shapes.field),
-                border: Border.all(color: colors.hairline, width: 0.8),
+                border: Border.all(color: colors.hairline),
               ),
               child: Scrollbar(
                 thumbVisibility: true,
@@ -275,8 +254,7 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                   physics: const BouncingScrollPhysics(),
                   child: Text(
                     widget.info.notasCambios,
-                    style: TextStyle(
-                      fontSize: 13,
+                    style: textTheme.bodyMedium?.copyWith(
                       height: 1.45,
                       color: colors.textPrimary,
                     ),
@@ -285,14 +263,12 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
               ),
             ),
             const SizedBox(height: 18),
-
-            // Barra de progreso animada durante la descarga
             if (_descargando) ...[
               ClipRRect(
-                borderRadius: BorderRadius.circular(8),
+                borderRadius: BorderRadius.circular(shapes.pill),
                 child: LinearProgressIndicator(
                   value: _progreso > 0 ? _progreso : null,
-                  minHeight: 6,
+                  minHeight: 5,
                   backgroundColor: colors.trackBase,
                   valueColor: AlwaysStoppedAnimation<Color>(colors.accent),
                 ),
@@ -303,8 +279,7 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                 children: [
                   Text(
                     _estadoMensaje,
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: textTheme.bodySmall?.copyWith(
                       color: colors.textSecondary,
                       fontWeight: FontWeight.w500,
                     ),
@@ -312,44 +287,39 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                   if (_progreso > 0)
                     Text(
                       '${(_progreso * 100).toInt()}%',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.bold,
+                      style: textTheme.labelMedium?.copyWith(
                         color: colors.accentInk,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                 ],
               ),
               const SizedBox(height: 14),
             ],
-
-            // Mensaje de error
             if (_errorMensaje != null) ...[
               Container(
                 padding: const EdgeInsets.all(10),
                 decoration: BoxDecoration(
-                  color: Colors.redAccent.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(10),
+                  color: colors.error.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(shapes.card),
                   border: Border.all(
-                    color: Colors.redAccent.withValues(alpha: 0.3),
-                    width: 0.8,
+                    color: colors.error.withValues(alpha: 0.35),
                   ),
                 ),
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.error_outline_rounded,
-                      color: Colors.redAccent,
+                      color: colors.error,
                       size: 18,
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
                         _errorMensaje!,
-                        style: const TextStyle(
-                          color: Colors.redAccent,
-                          fontSize: 12,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.error,
                           height: 1.3,
                         ),
                       ),
@@ -359,8 +329,6 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
               ),
               const SizedBox(height: 14),
             ],
-
-            // Botones de acción
             Row(
               mainAxisAlignment: MainAxisAlignment.end,
               children: [
@@ -377,18 +345,21 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                         vertical: 10,
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(shapes.field),
+                        borderRadius: BorderRadius.circular(shapes.pill),
                       ),
                     ),
-                    child: const Text(
+                    child: Text(
                       'Más tarde',
-                      style: TextStyle(fontWeight: FontWeight.w500),
+                      style: textTheme.labelLarge?.copyWith(
+                        color: colors.textSecondary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
                 const SizedBox(width: 8),
-                ElevatedButton(
+                FilledButton(
                   onPressed: _descargando ? null : _iniciarActualizacion,
-                  style: ElevatedButton.styleFrom(
+                  style: FilledButton.styleFrom(
                     backgroundColor: colors.accent,
                     foregroundColor: colors.onAccent,
                     elevation: 0,
@@ -397,18 +368,17 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
                       vertical: 12,
                     ),
                     shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(shapes.field),
+                      borderRadius: BorderRadius.circular(shapes.pill),
                     ),
                   ),
                   child: Text(
                     _descargando
                         ? 'Descargando...'
                         : (_errorMensaje != null
-                            ? 'Reintentar'
-                            : 'Actualizar ahora'),
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
-                      fontSize: 14,
+                              ? 'Reintentar'
+                              : 'Actualizar ahora'),
+                    style: textTheme.labelLarge?.copyWith(
+                      color: colors.onAccent,
                     ),
                   ),
                 ),
@@ -420,4 +390,3 @@ class _DialogoActualizacionState extends State<DialogoActualizacion> {
     );
   }
 }
-

@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumina_player/services/appearance_settings.dart';
@@ -9,8 +11,16 @@ import 'package:lumina_player/theme/lumina_theme.dart';
 import 'package:lumina_player/widgets/player_background.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+double _contrastRatio(Color foreground, Color background) {
+  final l1 = foreground.computeLuminance();
+  final l2 = background.computeLuminance();
+  final lighter = math.max(l1, l2);
+  final darker = math.min(l1, l2);
+  return (lighter + 0.05) / (darker + 0.05);
+}
+
 void main() {
-  group('Lumina Theme Tests', () {
+  group('Lumina Theme Tests (Spotify Mobile Design System)', () {
     test('buildLuminaTheme attaches all required extensions for dark mode', () {
       final theme = buildLuminaTheme(brightness: Brightness.dark);
       expect(theme.brightness, Brightness.dark);
@@ -18,6 +28,10 @@ void main() {
       expect(theme.extension<LuminaMotion>(), isNotNull);
       expect(theme.extension<LuminaShapes>(), isNotNull);
       expect(theme.extension<LuminaHaptics>(), isNotNull);
+      expect(theme.appBarTheme.surfaceTintColor, Colors.transparent);
+      expect(theme.cardTheme.surfaceTintColor, Colors.transparent);
+      expect(theme.bottomSheetTheme.surfaceTintColor, Colors.transparent);
+      expect(theme.dialogTheme.surfaceTintColor, Colors.transparent);
     });
 
     test('buildLuminaTheme attaches all required extensions for light mode', () {
@@ -27,11 +41,74 @@ void main() {
       expect(theme.extension<LuminaMotion>(), isNotNull);
       expect(theme.extension<LuminaShapes>(), isNotNull);
       expect(theme.extension<LuminaHaptics>(), isNotNull);
+      expect(theme.appBarTheme.surfaceTintColor, Colors.transparent);
+      expect(theme.cardTheme.surfaceTintColor, Colors.transparent);
+      expect(theme.bottomSheetTheme.surfaceTintColor, Colors.transparent);
+      expect(theme.dialogTheme.surfaceTintColor, Colors.transparent);
     });
 
-    test('LuminaColors dark and light provide emerald accent #2FD27A', () {
-      expect(LuminaColors.dark.accent, const Color(0xFF2FD27A));
-      expect(LuminaColors.light.accent, const Color(0xFF2FD27A));
+    test('LuminaColors dark and light use Spotify green #1ED760 and #121212 dark canvas', () {
+      expect(LuminaColors.dark.accent, const Color(0xFF1ED760));
+      expect(LuminaColors.light.accent, const Color(0xFF1ED760));
+      expect(LuminaColors.dark.background, const Color(0xFF121212));
+      expect(LuminaColors.dark.surface, const Color(0xFF181818));
+      expect(LuminaColors.dark.surfaceElevated, const Color(0xFF282828));
+      expect(LuminaColors.dark.error, const Color(0xFFF3727F));
+    });
+
+    test('LuminaShapes matches Spotify compact geometry tokens', () {
+      const shapes = LuminaShapes.standardSet;
+      expect(shapes.artworkLarge, 8);
+      expect(shapes.artworkMedium, 6);
+      expect(shapes.artworkSmall, 4);
+      expect(shapes.card, 6);
+      expect(shapes.miniPlayer, 8);
+      expect(shapes.sheet, 16);
+      expect(shapes.field, 8);
+      expect(shapes.pill, 9999);
+      expect(shapes.badge, 2);
+    });
+
+    test('LuminaColors.dark passes WCAG AA (>= 4.5:1) on primary fg/bg pairs', () {
+      final c = LuminaColors.dark;
+      expect(_contrastRatio(c.textPrimary, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textPrimary, c.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textPrimary, c.surfaceElevated), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textSecondary, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textSecondary, c.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textSecondary, c.surfaceElevated), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textTertiary, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.accentInk, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.accentInk, c.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.onAccent, c.accent), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.playerPlayFg, c.playerPlayBg), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.error, c.background), greaterThanOrEqualTo(4.5));
+    });
+
+    test('LuminaColors.light passes WCAG AA (>= 4.5:1) on primary fg/bg pairs', () {
+      final c = LuminaColors.light;
+      expect(_contrastRatio(c.textPrimary, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textPrimary, c.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textPrimary, c.surfaceElevated), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textSecondary, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textSecondary, c.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textSecondary, c.surfaceHighest), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.textTertiary, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.accentInk, c.background), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.accentInk, c.surface), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.onAccent, c.accent), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.playerPlayFg, c.playerPlayBg), greaterThanOrEqualTo(4.5));
+      expect(_contrastRatio(c.error, c.background), greaterThanOrEqualTo(4.5));
+    });
+
+    test('LuminaColors and LuminaShapes copyWith/lerp interpolate cleanly', () {
+      final midColors = LuminaColors.dark.lerp(LuminaColors.light, 0.5);
+      expect(midColors.background, isNot(LuminaColors.dark.background));
+      expect(midColors.background, isNot(LuminaColors.light.background));
+
+      final modified = LuminaShapes.standardSet.copyWith(pill: 100);
+      expect(modified.pill, 100);
+      expect(LuminaShapes.standardSet.lerp(modified, 0.5).pill, closeTo(5049.5, 0.01));
     });
 
     test('PlayerBackgroundStyle parsing defaults safely without throwing', () {

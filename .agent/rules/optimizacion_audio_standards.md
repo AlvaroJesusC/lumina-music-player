@@ -5,8 +5,8 @@ description: Reglas de optimización, rendimiento de audio y mejora de UI/Layout
 
 # Reglas Activas para lumina_player
 
-1. **Consulta de Skills:**
-   Revisar y ejecutar las directrices de las skills en `.agent/skills/` correspondientes a la tarea (especialmente `flutter-performance`, `adaptive-layout`, `widget-composition`, `motion-and-haptics` y `design-system-structure`).
+1. **Consulta de Skills y `DESIGN.md`:**
+   Revisar y ejecutar las directrices de **`DESIGN.md`** (guía visual Spotify Mobile) y las skills en `.agent/skills/` correspondientes a la tarea (especialmente `spotify-ui-migration`, `flutter-performance`, `adaptive-layout`, `widget-composition`, `motion-and-haptics` y `design-system-structure`).
 
 2. **Rendimiento y Cero Lag en Audio:**
    - Constructores `const` en todo subárbol estático.

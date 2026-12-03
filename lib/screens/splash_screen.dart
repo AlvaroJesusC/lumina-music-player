@@ -1,5 +1,7 @@
 import 'dart:async';
+
 import 'package:flutter/material.dart';
+
 import '../theme/lumina_colors.dart';
 import '../theme/lumina_motion.dart';
 import 'music_library_page.dart';
@@ -38,7 +40,7 @@ class _SplashScreenState extends State<SplashScreen>
     super.initState();
     _controller = AnimationController(
       vsync: this,
-      duration: const Duration(milliseconds: 1400),
+      duration: LuminaMotion.standardSet.splashIntro,
     );
     _controller.forward();
   }
@@ -47,10 +49,9 @@ class _SplashScreenState extends State<SplashScreen>
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (_autoNavigateTimer == null && !_navigated) {
+      final motion = LuminaMotion.of(context);
       final isReduced = LuminaMotion.isReduced(context);
-      final wait = isReduced
-          ? const Duration(milliseconds: 350)
-          : const Duration(milliseconds: 1900);
+      final wait = isReduced ? motion.splashHoldReduced : motion.splashHold;
       _autoNavigateTimer = Timer(wait, _goToLibrary);
     }
   }
@@ -61,12 +62,11 @@ class _SplashScreenState extends State<SplashScreen>
     _autoNavigateTimer?.cancel();
     _autoNavigateTimer = null;
 
+    final motion = LuminaMotion.of(context);
     final isReduced = LuminaMotion.isReduced(context);
     Navigator.of(context).pushReplacement(
-      PageRouteBuilder(
-        transitionDuration: isReduced
-            ? Duration.zero
-            : const Duration(milliseconds: 420),
+      PageRouteBuilder<void>(
+        transitionDuration: LuminaMotion.resolve(context, motion.long),
         pageBuilder: (context, animation, secondaryAnimation) =>
             MusicLibraryPage(
               themeMode: widget.themeMode,
@@ -77,7 +77,7 @@ class _SplashScreenState extends State<SplashScreen>
           return FadeTransition(
             opacity: CurvedAnimation(
               parent: animation,
-              curve: Curves.easeInOutCubic,
+              curve: motion.standard,
             ),
             child: child,
           );
@@ -96,6 +96,9 @@ class _SplashScreenState extends State<SplashScreen>
   @override
   Widget build(BuildContext context) {
     final colors = LuminaColors.of(context);
+    final motion = LuminaMotion.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return Scaffold(
       backgroundColor: colors.background,
       body: GestureDetector(
@@ -107,8 +110,8 @@ class _SplashScreenState extends State<SplashScreen>
             children: [
               Image.asset(
                 'assets/iconoApp.png',
-                width: 150,
-                height: 150,
+                width: 144,
+                height: 144,
                 cacheWidth: 300,
                 cacheHeight: 300,
               ),
@@ -128,7 +131,7 @@ class _SplashScreenState extends State<SplashScreen>
                           curve: Interval(
                             start,
                             end,
-                            curve: Curves.easeOutCubic,
+                            curve: motion.emphasized,
                           ),
                         ),
                       );
@@ -137,7 +140,7 @@ class _SplashScreenState extends State<SplashScreen>
                       Tween<double>(begin: 0.0, end: 1.0).animate(
                         CurvedAnimation(
                           parent: _controller,
-                          curve: Interval(start, end, curve: Curves.easeIn),
+                          curve: Interval(start, end, curve: motion.press),
                         ),
                       );
 
@@ -154,11 +157,10 @@ class _SplashScreenState extends State<SplashScreen>
                     },
                     child: Text(
                       _chunks[index],
-                      style: TextStyle(
-                        fontSize: 18,
+                      style: textTheme.titleMedium?.copyWith(
                         fontWeight: FontWeight.w600,
                         color: colors.textSecondary,
-                        letterSpacing: 0.5,
+                        letterSpacing: 0.3,
                       ),
                     ),
                   );

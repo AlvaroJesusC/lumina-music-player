@@ -8,10 +8,11 @@ import '../services/audio_service_instance.dart';
 import '../services/equalizer_settings.dart';
 import '../theme/lumina_colors.dart';
 import '../theme/lumina_haptics.dart';
+import '../theme/lumina_motion.dart';
 import '../theme/lumina_shapes.dart';
 
-/// Tarjeta de entrada en la pestaña de Ajustes para abrir el panel del
-/// Ecualizador nativo, Refuerzo de graves y Potenciador de volumen.
+/// Fila de entrada en la pestaña de Ajustes (estilo Spotify Settings) para abrir
+/// el panel del Ecualizador nativo, Refuerzo de graves y Potenciador de volumen.
 class EqualizerSettingsTile extends StatelessWidget {
   const EqualizerSettingsTile({super.key});
 
@@ -30,80 +31,58 @@ class EqualizerSettingsTile extends StatelessWidget {
       builder: (context, _) {
         final colors = LuminaColors.of(context);
         final shapes = LuminaShapes.of(context);
+        final textTheme = Theme.of(context).textTheme;
         final isEnabled = settings.enabled.value;
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(shapes.card),
-            border: Border.all(color: colors.hairline, width: 1),
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 2,
           ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 4,
-            ),
-            leading: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colors.accentSoft,
-                borderRadius: BorderRadius.circular(shapes.artworkSmall),
-              ),
-              child: Icon(
-                Icons.equalizer_rounded,
-                color: colors.accent,
-                size: 22,
-              ),
-            ),
-            title: Text(
-              'Ecualizador y Graves',
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-              ),
-            ),
-            subtitle: Text(
-              settings.buildSummary(),
-              style: TextStyle(color: colors.textSecondary, fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isEnabled)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    margin: const EdgeInsetsDirectional.only(end: 6),
-                    decoration: BoxDecoration(
-                      color: colors.accentSoft,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: colors.accent.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Text(
-                      settings.preset.value.label,
-                      style: TextStyle(
-                        color: colors.accentInk,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
+          leading: Icon(
+            Icons.equalizer_rounded,
+            color: isEnabled ? colors.accentInk : colors.textSecondary,
+            size: 22,
+          ),
+          title: Text(
+            'Ecualizador y Graves',
+            style: textTheme.bodyLarge?.copyWith(color: colors.textPrimary),
+          ),
+          subtitle: Text(
+            settings.buildSummary(),
+            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isEnabled)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  margin: const EdgeInsetsDirectional.only(end: 6),
+                  decoration: BoxDecoration(
+                    color: colors.accentSoft,
+                    borderRadius: BorderRadius.circular(shapes.pill),
+                  ),
+                  child: Text(
+                    settings.preset.value.label,
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.accentInk,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
-              ],
-            ),
-            onTap: () {
-              LuminaHaptics.fire(context, HapticEvent.select);
-              EqualizerSheet.show(context);
-            },
+                ),
+              Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
+            ],
           ),
+          onTap: () {
+            LuminaHaptics.fire(context, HapticEvent.select);
+            EqualizerSheet.show(context);
+          },
         );
       },
     );
@@ -111,8 +90,7 @@ class EqualizerSettingsTile extends StatelessWidget {
 }
 
 /// Hoja modal interactiva del Ecualizador nativo de Android + Bass Boost +
-/// Potenciador de volumen, accesible tanto desde Ajustes como directamente
-/// desde la pantalla de reproducción mientras suena la música.
+/// Potenciador de volumen, estilizada con tokens Spotify Mobile.
 class EqualizerSheet extends StatefulWidget {
   final ValueListenable<List<double>>? centerFrequencies;
 
@@ -129,7 +107,6 @@ class EqualizerSheet extends StatefulWidget {
         freqs = (audioHandler as MyAudioHandler).equalizerCenterFrequencies;
       }
     } on Error {
-      // En tests sin AudioService inicializado usa frecuencias estándar.
       freqs = null;
     }
 
@@ -137,8 +114,6 @@ class EqualizerSheet extends StatefulWidget {
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      // Evita que arrastrar hacia abajo una banda vertical del ecualizador
-      // cierre accidentalmente el modal (se cierra tocando fuera o con la X).
       enableDrag: false,
       backgroundColor: colors.surfaceElevated,
       shape: RoundedRectangleBorder(
@@ -274,6 +249,7 @@ class _EqualizerSheetState extends State<EqualizerSheet> {
   Widget build(BuildContext context) {
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
     final freqsListenable =
         widget.centerFrequencies ??
         const _StaticFreqListenable(EqualizerMath.defaultCenterFrequenciesHz);
@@ -301,11 +277,22 @@ class _EqualizerSheetState extends State<EqualizerSheet> {
             physics: _isDraggingBand
                 ? const NeverScrollableScrollPhysics()
                 : const ClampingScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
+                Center(
+                  child: Container(
+                    width: 36,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: colors.borderMuted,
+                      borderRadius: BorderRadius.circular(shapes.pill),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
                 Row(
                   children: [
                     Icon(
@@ -320,9 +307,7 @@ class _EqualizerSheetState extends State<EqualizerSheet> {
                         children: [
                           Text(
                             'Ecualizador',
-                            style: TextStyle(
-                              fontSize: 20,
-                              fontWeight: FontWeight.w700,
+                            style: textTheme.headlineSmall?.copyWith(
                               color: colors.textPrimary,
                             ),
                           ),
@@ -330,8 +315,7 @@ class _EqualizerSheetState extends State<EqualizerSheet> {
                             isEnabled
                                 ? 'Activo en tiempo real · ${activePreset.label}'
                                 : 'Activa o elige un preset para esculpir el sonido',
-                            style: TextStyle(
-                              fontSize: 12,
+                            style: textTheme.bodySmall?.copyWith(
                               color: colors.textSecondary,
                             ),
                           ),
@@ -347,16 +331,14 @@ class _EqualizerSheetState extends State<EqualizerSheet> {
                         ),
                         child: Text(
                           'Plano',
-                          style: TextStyle(
+                          style: textTheme.labelMedium?.copyWith(
                             color: colors.accentInk,
                             fontWeight: FontWeight.w700,
-                            fontSize: 12,
                           ),
                         ),
                       ),
                     Switch(
                       value: isEnabled,
-                      activeThumbColor: colors.accent,
                       onChanged: _onToggleEnabled,
                     ),
                     IconButton(
@@ -398,6 +380,7 @@ class _EqualizerSheetState extends State<EqualizerSheet> {
                           levels: effectiveBands,
                           isEnabled: isEnabled,
                           colors: colors,
+                          shapes: shapes,
                         ),
                       ),
                       const SizedBox(height: 12),
@@ -490,7 +473,7 @@ class _StaticFreqListenable implements ValueListenable<List<double>> {
   void removeListener(VoidCallback listener) {}
 }
 
-/// Barra horizontal desplazable con chips de presets (Plano, Graves+, Pop...).
+/// Barra horizontal desplazable con chips cápsula de presets estilo Spotify.
 class _PresetSelectorStrip extends StatelessWidget {
   final EqualizerPreset activePreset;
   final bool isEnabled;
@@ -508,8 +491,11 @@ class _PresetSelectorStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final motion = LuminaMotion.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
     return SizedBox(
-      height: 38,
+      height: 36,
       child: ListView.separated(
         scrollDirection: Axis.horizontal,
         itemCount: EqualizerPreset.values.length,
@@ -519,26 +505,20 @@ class _PresetSelectorStrip extends StatelessWidget {
           final isSelected = activePreset == preset;
           final activeLook = isSelected && isEnabled;
 
-          return GestureDetector(
+          return InkWell(
+            borderRadius: BorderRadius.circular(shapes.pill),
             onTap: () => onSelected(preset),
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
+              duration: LuminaMotion.resolve(context, motion.short),
+              curve: motion.emphasized,
+              padding: const EdgeInsets.symmetric(horizontal: 14),
               decoration: BoxDecoration(
                 color: activeLook
-                    ? colors.accentSoft
+                    ? colors.accent
                     : isSelected
-                    ? colors.surfaceHighest
+                    ? colors.surfacePressed
                     : colors.surface,
-                borderRadius: BorderRadius.circular(shapes.miniPlayer),
-                border: Border.all(
-                  color: activeLook
-                      ? colors.accent
-                      : isSelected
-                      ? colors.textTertiary
-                      : colors.hairline,
-                ),
+                borderRadius: BorderRadius.circular(shapes.pill),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -546,21 +526,16 @@ class _PresetSelectorStrip extends StatelessWidget {
                   Icon(
                     preset.icon,
                     size: 15,
-                    color: activeLook ? colors.accentInk : colors.textSecondary,
+                    color: activeLook ? colors.onAccent : colors.textSecondary,
                   ),
                   const SizedBox(width: 6),
                   Text(
                     preset.label,
-                    style: TextStyle(
-                      fontSize: 12,
+                    style: textTheme.labelMedium?.copyWith(
                       fontWeight: isSelected
                           ? FontWeight.w700
                           : FontWeight.w500,
-                      color: activeLook
-                          ? colors.accentInk
-                          : isSelected
-                          ? colors.textPrimary
-                          : colors.textSecondary,
+                      color: activeLook ? colors.onAccent : colors.textPrimary,
                     ),
                   ),
                 ],
@@ -578,11 +553,13 @@ class _EqCurvePreview extends StatelessWidget {
   final List<double> levels;
   final bool isEnabled;
   final LuminaColors colors;
+  final LuminaShapes shapes;
 
   const _EqCurvePreview({
     required this.levels,
     required this.isEnabled,
     required this.colors,
+    required this.shapes,
   });
 
   @override
@@ -593,8 +570,8 @@ class _EqCurvePreview extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
         decoration: BoxDecoration(
-          color: colors.surfaceHighest,
-          borderRadius: BorderRadius.circular(12),
+          color: colors.surfaceAlt,
+          borderRadius: BorderRadius.circular(shapes.card),
           border: Border.all(color: colors.hairline),
         ),
         child: CustomPaint(
@@ -724,6 +701,7 @@ class _VerticalBandSlider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final freqLabel = EqualizerMath.formatFrequency(frequencyHz);
     final dbLabel = EqualizerMath.formatNormalizedDb(effectiveValue);
 
@@ -732,8 +710,7 @@ class _VerticalBandSlider extends StatelessWidget {
       children: [
         Text(
           dbLabel,
-          style: TextStyle(
-            fontSize: 10,
+          style: textTheme.labelSmall?.copyWith(
             fontWeight: FontWeight.w700,
             color: isEnabled ? colors.accentInk : colors.textTertiary,
             fontFeatures: const [FontFeature.tabularFigures()],
@@ -775,8 +752,7 @@ class _VerticalBandSlider extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           freqLabel,
-          style: TextStyle(
-            fontSize: 11,
+          style: textTheme.labelSmall?.copyWith(
             fontWeight: FontWeight.w600,
             color: colors.textSecondary,
           ),
@@ -822,6 +798,8 @@ class _EffectSliderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Container(
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
       decoration: BoxDecoration(
@@ -847,8 +825,7 @@ class _EffectSliderCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   title,
-                  style: TextStyle(
-                    fontSize: 14,
+                  style: textTheme.titleSmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     color: colors.textPrimary,
                   ),
@@ -860,15 +837,11 @@ class _EffectSliderCard extends StatelessWidget {
                   color: isHighlighted
                       ? colors.accentSoft
                       : colors.surfaceHighest,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(
-                    color: isHighlighted ? colors.accent : colors.hairline,
-                  ),
+                  borderRadius: BorderRadius.circular(shapes.pill),
                 ),
                 child: Text(
                   valueLabel,
-                  style: TextStyle(
-                    fontSize: 11,
+                  style: textTheme.labelSmall?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: isHighlighted
                         ? colors.accentInk
@@ -883,7 +856,7 @@ class _EffectSliderCard extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               subtitle!,
-              style: TextStyle(fontSize: 11, color: colors.textTertiary),
+              style: textTheme.labelSmall?.copyWith(color: colors.textTertiary),
             ),
           ],
           SliderTheme(

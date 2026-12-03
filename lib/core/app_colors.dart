@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import '../theme/lumina_primitives.dart';
 
-/// Colores principales de la app Lumina Player.
+/// Colores base heredados de Lumina Player, alineados con la paleta Spotify Mobile.
 ///
-/// Actualizado al nuevo color esmeralda premium `#2FD27A`.
-const Color kPrimaryGreen = LuminaPrimitives.emerald70;
-const Color kDarkBg = LuminaPrimitives.neutral04;
-const Color kSurfaceDark = LuminaPrimitives.neutral08;
+/// Los widgets deben preferir `LuminaColors.of(context)`.
+const Color kPrimaryGreen = LuminaPrimitives.emerald64;
+const Color kDarkBg = LuminaPrimitives.neutral07;
+const Color kSurfaceDark = LuminaPrimitives.neutral09;

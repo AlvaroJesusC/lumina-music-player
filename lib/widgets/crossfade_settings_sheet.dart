@@ -8,8 +8,8 @@ import '../theme/lumina_colors.dart';
 import '../theme/lumina_haptics.dart';
 import '../theme/lumina_shapes.dart';
 
-/// Tarjeta de entrada en la pestaña de Ajustes para abrir el panel de
-/// Crossfade y Fundidos Suaves sin inflar `music_library_page.dart`.
+/// Fila de entrada en la pestaña de Ajustes (estilo Spotify Settings) para abrir
+/// el panel de Crossfade y Fundidos Suaves.
 class CrossfadeSettingsTile extends StatelessWidget {
   const CrossfadeSettingsTile({super.key});
 
@@ -27,80 +27,58 @@ class CrossfadeSettingsTile extends StatelessWidget {
       builder: (context, _) {
         final colors = LuminaColors.of(context);
         final shapes = LuminaShapes.of(context);
+        final textTheme = Theme.of(context).textTheme;
         final isActive = settings.crossfadeSeconds.value > 0;
 
-        return Container(
-          margin: const EdgeInsets.only(bottom: 12),
-          decoration: BoxDecoration(
-            color: colors.surface,
-            borderRadius: BorderRadius.circular(shapes.card),
-            border: Border.all(color: colors.hairline, width: 1),
+        return ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 16,
+            vertical: 2,
           ),
-          child: ListTile(
-            contentPadding: const EdgeInsets.symmetric(
-              horizontal: 16,
-              vertical: 4,
-            ),
-            leading: Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: colors.accentSoft,
-                borderRadius: BorderRadius.circular(shapes.artworkSmall),
-              ),
-              child: Icon(
-                Icons.graphic_eq_rounded,
-                color: colors.accent,
-                size: 22,
-              ),
-            ),
-            title: Text(
-              'Crossfade y Fundidos',
-              style: TextStyle(
-                color: colors.textPrimary,
-                fontWeight: FontWeight.w600,
-                fontSize: 15,
-              ),
-            ),
-            subtitle: Text(
-              settings.buildSummary(),
-              style: TextStyle(color: colors.textSecondary, fontSize: 12),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (isActive)
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 3,
-                    ),
-                    margin: const EdgeInsetsDirectional.only(end: 6),
-                    decoration: BoxDecoration(
-                      color: colors.accentSoft,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: colors.accent.withValues(alpha: 0.4),
-                      ),
-                    ),
-                    child: Text(
-                      '${settings.crossfadeSeconds.value} s',
-                      style: TextStyle(
-                        color: colors.accentInk,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w700,
-                      ),
+          leading: Icon(
+            Icons.compare_arrows_rounded,
+            color: isActive ? colors.accentInk : colors.textSecondary,
+            size: 22,
+          ),
+          title: Text(
+            'Crossfade y Fundidos',
+            style: textTheme.bodyLarge?.copyWith(color: colors.textPrimary),
+          ),
+          subtitle: Text(
+            settings.buildSummary(),
+            style: textTheme.bodyMedium?.copyWith(color: colors.textSecondary),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (isActive)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 8,
+                    vertical: 3,
+                  ),
+                  margin: const EdgeInsetsDirectional.only(end: 6),
+                  decoration: BoxDecoration(
+                    color: colors.accentSoft,
+                    borderRadius: BorderRadius.circular(shapes.pill),
+                  ),
+                  child: Text(
+                    '${settings.crossfadeSeconds.value} s',
+                    style: textTheme.labelSmall?.copyWith(
+                      color: colors.accentInk,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
-                Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
-              ],
-            ),
-            onTap: () {
-              LuminaHaptics.fire(context, HapticEvent.select);
-              CrossfadeSettingsSheet.show(context);
-            },
+                ),
+              Icon(Icons.chevron_right_rounded, color: colors.textTertiary),
+            ],
           ),
+          onTap: () {
+            LuminaHaptics.fire(context, HapticEvent.select);
+            CrossfadeSettingsSheet.show(context);
+          },
         );
       },
     );
@@ -147,7 +125,6 @@ class _CrossfadeSettingsSheetState extends State<CrossfadeSettingsSheet> {
     _lastHapticStep = _settings.crossfadeSeconds.value;
   }
 
-  // Seam síncrono (void) para evitar el agujero de Future descartado en callbacks.
   void _onSliderChanged(double rawValue) {
     final rounded = rawValue.round();
     if (rounded != _lastHapticStep) {
@@ -198,38 +175,39 @@ class _CrossfadeSettingsSheetState extends State<CrossfadeSettingsSheet> {
   Widget build(BuildContext context) {
     final colors = LuminaColors.of(context);
     final shapes = LuminaShapes.of(context);
+    final textTheme = Theme.of(context).textTheme;
     final activeSeconds = _sliderValue.round();
 
     return SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Center(
               child: Container(
-                width: 40,
+                width: 36,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: colors.hairline,
-                  borderRadius: BorderRadius.circular(2),
+                  color: colors.borderMuted,
+                  borderRadius: BorderRadius.circular(shapes.pill),
                 ),
               ),
             ),
-            const SizedBox(height: 18),
+            const SizedBox(height: 16),
             Text(
               'Crossfade y Fundidos',
-              style: TextStyle(
-                fontSize: 20,
-                fontWeight: FontWeight.w700,
+              style: textTheme.headlineSmall?.copyWith(
                 color: colors.textPrimary,
               ),
             ),
             const SizedBox(height: 4),
             Text(
               'Suaviza los cambios entre canciones, las pausas y el apagado del temporizador.',
-              style: TextStyle(fontSize: 13, color: colors.textSecondary),
+              style: textTheme.bodyMedium?.copyWith(
+                color: colors.textSecondary,
+              ),
             ),
             const SizedBox(height: 18),
             _CrossfadeSliderCard(
@@ -299,6 +277,7 @@ class _CrossfadeSliderCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     final isEnabled = activeSeconds > 0;
 
     return Container(
@@ -326,8 +305,7 @@ class _CrossfadeSliderCard extends StatelessWidget {
               Expanded(
                 child: Text(
                   'Crossfade entre canciones',
-                  style: TextStyle(
-                    fontSize: 15,
+                  style: textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: colors.textPrimary,
                   ),
@@ -340,17 +318,13 @@ class _CrossfadeSliderCard extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: isEnabled ? colors.accentSoft : colors.surfaceHighest,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(
-                    color: isEnabled ? colors.accent : colors.hairline,
-                  ),
+                  borderRadius: BorderRadius.circular(shapes.pill),
                 ),
                 child: Text(
                   PlaybackTransitionSettings.formatCrossfadeLabel(
                     activeSeconds,
                   ),
-                  style: TextStyle(
-                    fontSize: 12,
+                  style: textTheme.labelMedium?.copyWith(
                     fontWeight: FontWeight.w700,
                     color: isEnabled ? colors.accentInk : colors.textSecondary,
                   ),
@@ -363,13 +337,14 @@ class _CrossfadeSliderCard extends StatelessWidget {
             isEnabled
                 ? 'Las canciones se mezclan durante $activeSeconds s al terminar la pista actual.'
                 : 'Desliza hacia la derecha para activar la transición fluida estilo Spotify.',
-            style: TextStyle(fontSize: 12, color: colors.textSecondary),
+            style: textTheme.bodySmall?.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: 14),
           RepaintBoundary(
             child: _CrossfadeCurvePreview(
               seconds: activeSeconds,
               colors: colors,
+              shapes: shapes,
             ),
           ),
           const SizedBox(height: 10),
@@ -388,10 +363,9 @@ class _CrossfadeSliderCard extends StatelessWidget {
                 alpha: 0.35,
               ),
               valueIndicatorColor: colors.accent,
-              valueIndicatorTextStyle: TextStyle(
+              valueIndicatorTextStyle: textTheme.labelMedium?.copyWith(
                 color: colors.onAccent,
                 fontWeight: FontWeight.w700,
-                fontSize: 12,
               ),
             ),
             child: Semantics(
@@ -419,16 +393,14 @@ class _CrossfadeSliderCard extends StatelessWidget {
               children: [
                 Text(
                   'Desactivado',
-                  style: TextStyle(
-                    fontSize: 11,
+                  style: textTheme.labelSmall?.copyWith(
                     fontWeight: !isEnabled ? FontWeight.w700 : FontWeight.w500,
                     color: !isEnabled ? colors.accentInk : colors.textTertiary,
                   ),
                 ),
                 Text(
                   '6 s',
-                  style: TextStyle(
-                    fontSize: 11,
+                  style: textTheme.labelSmall?.copyWith(
                     fontWeight: activeSeconds == 6
                         ? FontWeight.w700
                         : FontWeight.w500,
@@ -439,8 +411,7 @@ class _CrossfadeSliderCard extends StatelessWidget {
                 ),
                 Text(
                   '${PlaybackTransitionSettings.maxCrossfadeSeconds} s',
-                  style: TextStyle(
-                    fontSize: 11,
+                  style: textTheme.labelSmall?.copyWith(
                     fontWeight:
                         activeSeconds ==
                             PlaybackTransitionSettings.maxCrossfadeSeconds
@@ -462,13 +433,17 @@ class _CrossfadeSliderCard extends StatelessWidget {
   }
 }
 
-/// Visualización ligera de las dos curvas de volumen (saliente y entrante)
-/// que refleja en vivo la anchura del solapamiento elegido en el slider.
+/// Visualización ligera de las dos curvas de volumen (saliente y entrante).
 class _CrossfadeCurvePreview extends StatelessWidget {
   final int seconds;
   final LuminaColors colors;
+  final LuminaShapes shapes;
 
-  const _CrossfadeCurvePreview({required this.seconds, required this.colors});
+  const _CrossfadeCurvePreview({
+    required this.seconds,
+    required this.colors,
+    required this.shapes,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -481,8 +456,8 @@ class _CrossfadeCurvePreview extends StatelessWidget {
         width: double.infinity,
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: colors.surfaceHighest,
-          borderRadius: BorderRadius.circular(12),
+          color: colors.surfaceAlt,
+          borderRadius: BorderRadius.circular(shapes.card),
           border: Border.all(color: colors.hairline),
         ),
         child: CustomPaint(
@@ -544,7 +519,6 @@ class _CrossfadeCurvePainter extends CustomPainter {
     _baselinePaint.color = baselineColor;
     canvas.drawLine(Offset(0, bottom), Offset(w, bottom), _baselinePaint);
 
-    // Zona de cruce centrada proporcional a los segundos elegidos (0% a 60%).
     final overlapWidth = w * (0.60 * overlapFraction);
     final mid = w * 0.5;
     final crossStart = mid - overlapWidth * 0.5;
@@ -627,6 +601,8 @@ class _TransitionToggleCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+
     return Container(
       decoration: BoxDecoration(
         color: colors.surface,
@@ -640,18 +616,16 @@ class _TransitionToggleCard extends StatelessWidget {
         ),
         title: Text(
           title,
-          style: TextStyle(
-            fontSize: 14,
+          style: textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w600,
             color: colors.textPrimary,
           ),
         ),
         subtitle: Text(
           subtitle,
-          style: TextStyle(fontSize: 12, color: colors.textSecondary),
+          style: textTheme.bodySmall?.copyWith(color: colors.textSecondary),
         ),
         value: value,
-        activeThumbColor: colors.accent,
         onChanged: onChanged,
       ),
     );
