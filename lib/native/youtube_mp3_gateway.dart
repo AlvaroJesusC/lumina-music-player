@@ -47,10 +47,12 @@ class YoutubeMp3Gateway {
     return raw ?? const <String, Object?>{};
   }
 
-  /// Descarga, convierte a MP3 con carátula/metadatos y guarda en `Music/Lumina/`.
+  /// Descarga, convierte a MP3 (o guarda en M4A sin recodificar) con carátula/metadatos
+  /// y guarda en `Music/Lumina/`.
   Future<Map<String, Object?>> downloadMp3({
     required String url,
     required int bitrateKbps,
+    required String audioFormat,
     required String taskId,
   }) async {
     final raw = await _methodChannel.invokeMapMethod<String, Object?>(
@@ -59,6 +61,7 @@ class YoutubeMp3Gateway {
         'v': kYoutubeMp3ContractVersion,
         'url': url,
         'bitrateKbps': bitrateKbps,
+        'audioFormat': audioFormat,
         'taskId': taskId,
       },
     );

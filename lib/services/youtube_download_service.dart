@@ -9,6 +9,26 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../native/youtube_mp3_contract.dart';
 import '../native/youtube_mp3_gateway.dart';
 
+/// Formato de salida de audio para descargas desde YouTube.
+enum YoutubeAudioFormat {
+  /// MP3 universal (transcodificado con FFmpeg a 128/192/320 kbps).
+  mp3('mp3', 'MP3', 'Compatible con todo'),
+
+  /// M4A (AAC nativo de YouTube sin recodificar): más rápido y ahorra batería.
+  m4a('m4a', 'M4A • Ahorro', 'Sin recodificar, menos batería');
+
+  const YoutubeAudioFormat(this.extension, this.label, this.description);
+
+  /// Extensión del archivo resultante (`mp3` o `m4a`).
+  final String extension;
+
+  /// Etiqueta corta para los chips de selección.
+  final String label;
+
+  /// Explicación breve del formato.
+  final String description;
+}
+
 /// Calidades MP3 disponibles para la conversión con FFmpeg.
 enum YoutubeMp3Bitrate {
   /// 128 kbps — archivos más ligeros.
@@ -150,6 +170,7 @@ class DownloadedTrackRecord {
     required this.bitrateKbps,
     required this.fileSizeBytes,
     required this.downloadedAtEpochMs,
+    this.audioFormat = 'mp3',
   });
 
   /// Identificador único del registro en historial.
@@ -161,7 +182,7 @@ class DownloadedTrackRecord {
   /// Artista o canal original.
   final String artist;
 
-  /// Nombre del archivo `.mp3` guardado en `Music/Lumina/`.
+  /// Nombre del archivo guardado en `Music/Lumina/`.
   final String fileName;
 
   /// Ruta en almacenamiento si MediaStore la expuso.
@@ -173,14 +194,23 @@ class DownloadedTrackRecord {
   /// URL de la miniatura de YouTube para mostrar en el historial.
   final String thumbnailUrl;
 
-  /// Bitrate MP3 elegido (128/192/320).
+  /// Bitrate MP3 elegido (128/192/320) o `0` si se guardó en M4A nativo.
   final int bitrateKbps;
 
-  /// Tamaño del archivo MP3 en bytes.
+  /// Formato de archivo guardado (`mp3` o `m4a`).
+  final String audioFormat;
+
+  /// Tamaño del archivo en bytes.
   final int fileSizeBytes;
 
   /// Marca temporal UTC en milisegundos de cuándo terminó la descarga.
   final int downloadedAtEpochMs;
+
+  /// Etiqueta compacta para badges (`MP3 192k` o `M4A`).
+  String get formatBadgeLabel {
+    if (audioFormat.toLowerCase() == 'm4a') return 'M4A';
+    return bitrateKbps > 0 ? 'MP3 ${bitrateKbps}k' : 'MP3';
+  }
 
   /// Tamaño legible en MB o KB.
   String get formattedSize {
@@ -202,20 +232,26 @@ class DownloadedTrackRecord {
     'mediaStoreUri': mediaStoreUri,
     'thumbnailUrl': thumbnailUrl,
     'bitrateKbps': bitrateKbps,
+    'audioFormat': audioFormat,
     'fileSizeBytes': fileSizeBytes,
     'downloadedAtEpochMs': downloadedAtEpochMs,
   };
 
   factory DownloadedTrackRecord.fromJson(Map<String, Object?> json) {
+    final fileName = (json['fileName'] as String?) ?? '';
+    final inferredFormat = fileName.toLowerCase().endsWith('.m4a')
+        ? 'm4a'
+        : 'mp3';
     return DownloadedTrackRecord(
       id: (json['id'] as String?) ?? '',
       title: (json['title'] as String?) ?? 'Sin título',
       artist: (json['artist'] as String?) ?? 'YouTube',
-      fileName: (json['fileName'] as String?) ?? '',
+      fileName: fileName,
       savedPath: (json['savedPath'] as String?) ?? '',
       mediaStoreUri: (json['mediaStoreUri'] as String?) ?? '',
       thumbnailUrl: (json['thumbnailUrl'] as String?) ?? '',
       bitrateKbps: (json['bitrateKbps'] as num?)?.toInt() ?? 192,
+      audioFormat: (json['audioFormat'] as String?) ?? inferredFormat,
       fileSizeBytes: (json['fileSizeBytes'] as num?)?.toInt() ?? 0,
       downloadedAtEpochMs: (json['downloadedAtEpochMs'] as num?)?.toInt() ?? 0,
     );
@@ -366,11 +402,12 @@ abstract interface class YoutubeDownloadService {
   /// Analiza un enlace de YouTube y devuelve título, artista, duración y portada.
   Future<YoutubeResult<YoutubeTrackInfo>> fetchInfo(String url);
 
-  /// Descarga, convierte a MP3 y guarda el archivo en `Music/Lumina/`.
+  /// Descarga, convierte a [format] (`mp3` o `m4a`) y guarda en `Music/Lumina/`.
   Future<YoutubeResult<DownloadedTrackRecord>> downloadMp3({
     required String url,
     required YoutubeMp3Bitrate bitrate,
     required String taskId,
+    YoutubeAudioFormat format = YoutubeAudioFormat.mp3,
     YoutubeTrackInfo? previewInfo,
   });
 
@@ -470,6 +507,7 @@ class AndroidYoutubeDownloadService implements YoutubeDownloadService {
     required String url,
     required YoutubeMp3Bitrate bitrate,
     required String taskId,
+    YoutubeAudioFormat format = YoutubeAudioFormat.mp3,
     YoutubeTrackInfo? previewInfo,
   }) async {
     final normalized = normalizeYoutubeUrl(url);
@@ -487,11 +525,15 @@ class AndroidYoutubeDownloadService implements YoutubeDownloadService {
       final data = await _gateway.downloadMp3(
         url: normalized,
         bitrateKbps: bitrate.kbps,
+        audioFormat: format.extension,
         taskId: taskId,
       );
-      final fileName = (data['fileName'] as String?) ?? 'audio.mp3';
-      final fallbackTitle = fileName.toLowerCase().endsWith('.mp3')
-          ? fileName.substring(0, fileName.length - 4)
+      final savedFormat =
+          (data['audioFormat'] as String?) ?? format.extension;
+      final fileName = (data['fileName'] as String?) ?? 'audio.$savedFormat';
+      final extSuffix = '.$savedFormat';
+      final fallbackTitle = fileName.toLowerCase().endsWith(extSuffix)
+          ? fileName.substring(0, fileName.length - extSuffix.length)
           : fileName;
 
       final record = DownloadedTrackRecord(
@@ -506,7 +548,9 @@ class AndroidYoutubeDownloadService implements YoutubeDownloadService {
         savedPath: (data['savedPath'] as String?) ?? '',
         mediaStoreUri: (data['mediaStoreUri'] as String?) ?? '',
         thumbnailUrl: previewInfo?.thumbnailUrl ?? '',
-        bitrateKbps: (data['bitrateKbps'] as num?)?.toInt() ?? bitrate.kbps,
+        bitrateKbps: (data['bitrateKbps'] as num?)?.toInt() ??
+            (savedFormat == 'm4a' ? 0 : bitrate.kbps),
+        audioFormat: savedFormat,
         fileSizeBytes: (data['fileSizeBytes'] as num?)?.toInt() ?? 0,
         downloadedAtEpochMs: DateTime.now().toUtc().millisecondsSinceEpoch,
       );

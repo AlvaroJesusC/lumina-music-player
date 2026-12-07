@@ -36,13 +36,15 @@ class PlayerBackground extends StatefulWidget {
 }
 
 class _PlayerBackgroundState extends State<PlayerBackground>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final AnimationController _driftController;
   late final Animation<double> _driftAnimation;
+  bool _isAppForeground = true;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _driftController = AnimationController(
       vsync: this,
       duration: LuminaMotion.standardSet.driftCycle,
@@ -54,6 +56,16 @@ class _PlayerBackgroundState extends State<PlayerBackground>
     );
 
     AppearanceSettings.instance.backgroundStyle.addListener(_onStyleChanged);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final isForeground = state == AppLifecycleState.resumed;
+    if (_isAppForeground == isForeground) return;
+    _isAppForeground = isForeground;
+    if (mounted) {
+      _syncDriftState();
+    }
   }
 
   @override
@@ -74,7 +86,7 @@ class _PlayerBackgroundState extends State<PlayerBackground>
         PlayerBackgroundStyle.animated;
     final isReduced = LuminaMotion.isReduced(context);
 
-    if (isAnimated && !isReduced) {
+    if (isAnimated && !isReduced && _isAppForeground) {
       if (!_driftController.isAnimating) {
         _driftController.repeat(reverse: true);
       }
@@ -87,6 +99,7 @@ class _PlayerBackgroundState extends State<PlayerBackground>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     AppearanceSettings.instance.backgroundStyle.removeListener(_onStyleChanged);
     _driftController.dispose();
     super.dispose();

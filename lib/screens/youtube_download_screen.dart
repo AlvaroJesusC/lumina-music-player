@@ -42,6 +42,7 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
 
   StreamSubscription<YoutubeDownloadProgress>? _progressSub;
 
+  YoutubeAudioFormat _selectedFormat = YoutubeAudioFormat.mp3;
   YoutubeMp3Bitrate _selectedBitrate = YoutubeMp3Bitrate.kbps192;
   YoutubeTrackInfo? _previewInfo;
   YoutubeDownloadProgress? _activeProgress;
@@ -80,15 +81,12 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
   }
 
   Future<void> _loadInitialState() async {
+    // Carga perezosa real: solo leemos el historial ligero de SharedPreferences.
+    // El motor nativo yt-dlp/FFmpeg NO se inicializa hasta que el usuario
+    // analice o descargue un enlace (0 CPU y 0 batería al solo abrir esta pantalla).
     final history = await _service.loadHistory();
     if (!mounted) return;
     setState(() => _history = history);
-
-    final initResult = await _service.ensureInitialized();
-    if (!mounted) return;
-    if (initResult is YoutubeSuccess<String>) {
-      setState(() => _engineVersion = initResult.value);
-    }
   }
 
   void _onProgressEvent(YoutubeDownloadProgress event) {
@@ -237,13 +235,16 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
         stage: YoutubeDownloadStage.initializing,
         progress: 0,
         etaSeconds: -1,
-        message: 'Preparando descarga MP3...',
+        message: _selectedFormat == YoutubeAudioFormat.m4a
+            ? 'Preparando descarga M4A (ahorro)...'
+            : 'Preparando descarga MP3...',
       );
     });
 
     final result = await _service.downloadMp3(
       url: normalized,
       bitrate: _selectedBitrate,
+      format: _selectedFormat,
       taskId: taskId,
       previewInfo: previewForUrl,
     );
@@ -534,7 +535,12 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
                       focusNode: _urlFocusNode,
                       isBusy: _isDownloading,
                       isAnalyzing: _isAnalyzing,
+                      selectedFormat: _selectedFormat,
                       selectedBitrate: _selectedBitrate,
+                      onFormatSelected: (format) {
+                        LuminaHaptics.fire(context, HapticEvent.select);
+                        setState(() => _selectedFormat = format);
+                      },
                       onBitrateSelected: (bitrate) {
                         LuminaHaptics.fire(context, HapticEvent.select);
                         setState(() => _selectedBitrate = bitrate);
@@ -564,6 +570,7 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
                       _DownloadProgressCard(
                         progress: _activeProgress!,
                         previewInfo: _previewInfo,
+                        format: _selectedFormat,
                         bitrate: _selectedBitrate,
                         onCancel: _handleCancelDownload,
                       ),
@@ -571,6 +578,7 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
                       const SizedBox(height: 14),
                       _TrackPreviewCard(
                         info: _previewInfo!,
+                        format: _selectedFormat,
                         bitrate: _selectedBitrate,
                         onDownload: _handleDownloadPressed,
                       ),
@@ -632,7 +640,9 @@ class _UrlInputCard extends StatelessWidget {
     required this.focusNode,
     required this.isBusy,
     required this.isAnalyzing,
+    required this.selectedFormat,
     required this.selectedBitrate,
+    required this.onFormatSelected,
     required this.onBitrateSelected,
     required this.onPaste,
     required this.onClear,
@@ -645,7 +655,9 @@ class _UrlInputCard extends StatelessWidget {
   final FocusNode focusNode;
   final bool isBusy;
   final bool isAnalyzing;
+  final YoutubeAudioFormat selectedFormat;
   final YoutubeMp3Bitrate selectedBitrate;
+  final ValueChanged<YoutubeAudioFormat> onFormatSelected;
   final ValueChanged<YoutubeMp3Bitrate> onBitrateSelected;
   final VoidCallback onPaste;
   final VoidCallback onClear;
@@ -753,15 +765,42 @@ class _UrlInputCard extends StatelessWidget {
           ),
           const SizedBox(height: 14),
           Text(
-            'Calidad MP3',
+            'Formato',
             style: textTheme.labelMedium?.copyWith(color: colors.textSecondary),
           ),
           const SizedBox(height: 8),
-          _BitrateSelectorRow(
-            selected: selectedBitrate,
+          _FormatSelectorRow(
+            selected: selectedFormat,
             enabled: !isBusy,
-            onSelected: onBitrateSelected,
+            onSelected: onFormatSelected,
           ),
+          const SizedBox(height: 12),
+          if (selectedFormat == YoutubeAudioFormat.mp3) ...[
+            Text(
+              'Calidad MP3',
+              style: textTheme.labelMedium?.copyWith(
+                color: colors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 8),
+            _BitrateSelectorRow(
+              selected: selectedBitrate,
+              enabled: !isBusy,
+              onSelected: onBitrateSelected,
+            ),
+          ] else
+            Row(
+              children: [
+                Icon(Icons.bolt_rounded, size: 16, color: colors.accentInk),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Descarga el audio original de YouTube sin recodificar: más rápido y ahorra batería. Lumina lo reproduce igual.',
+                    style: textTheme.bodySmall,
+                  ),
+                ),
+              ],
+            ),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -811,7 +850,9 @@ class _UrlInputCard extends StatelessWidget {
                   ),
                   icon: const Icon(Icons.download_rounded, size: 20),
                   label: Text(
-                    'Descargar MP3',
+                    selectedFormat == YoutubeAudioFormat.m4a
+                        ? 'Descargar M4A'
+                        : 'Descargar MP3',
                     style: textTheme.labelLarge?.copyWith(
                       color: isBusy || !hasText
                           ? colors.textTertiary
@@ -824,6 +865,83 @@ class _UrlInputCard extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+class _FormatSelectorRow extends StatelessWidget {
+  const _FormatSelectorRow({
+    required this.selected,
+    required this.enabled,
+    required this.onSelected,
+  });
+
+  final YoutubeAudioFormat selected;
+  final bool enabled;
+  final ValueChanged<YoutubeAudioFormat> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = LuminaColors.of(context);
+    final shapes = LuminaShapes.of(context);
+    final motion = LuminaMotion.of(context);
+    final textTheme = Theme.of(context).textTheme;
+
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: YoutubeAudioFormat.values.map((format) {
+        final isSelected = format == selected;
+        final leadingIcon = format == YoutubeAudioFormat.m4a
+            ? Icons.bolt_rounded
+            : Icons.audiotrack_rounded;
+        return Semantics(
+          button: true,
+          selected: isSelected,
+          label: '${format.label}, ${format.description}',
+          child: InkWell(
+            onTap: enabled ? () => onSelected(format) : null,
+            borderRadius: BorderRadius.circular(shapes.pill),
+            child: AnimatedContainer(
+              duration: LuminaMotion.resolve(context, motion.short),
+              curve: motion.standard,
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsetsDirectional.symmetric(
+                horizontal: 14,
+                vertical: 8,
+              ),
+              decoration: BoxDecoration(
+                color: isSelected ? colors.accent : colors.surfaceHighest,
+                borderRadius: BorderRadius.circular(shapes.pill),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    isSelected ? Icons.check_rounded : leadingIcon,
+                    size: 16,
+                    color: isSelected
+                        ? colors.onAccent
+                        : format == YoutubeAudioFormat.m4a
+                        ? colors.accentInk
+                        : colors.textSecondary,
+                  ),
+                  const SizedBox(width: 6),
+                  Text(
+                    format.label,
+                    style: textTheme.labelMedium?.copyWith(
+                      color: isSelected ? colors.onAccent : colors.textPrimary,
+                      fontWeight: isSelected
+                          ? FontWeight.w700
+                          : FontWeight.w500,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+      }).toList(growable: false),
     );
   }
 }
@@ -903,11 +1021,13 @@ class _BitrateSelectorRow extends StatelessWidget {
 class _TrackPreviewCard extends StatelessWidget {
   const _TrackPreviewCard({
     required this.info,
+    required this.format,
     required this.bitrate,
     required this.onDownload,
   });
 
   final YoutubeTrackInfo info;
+  final YoutubeAudioFormat format;
   final YoutubeMp3Bitrate bitrate;
   final VoidCallback onDownload;
 
@@ -952,7 +1072,11 @@ class _TrackPreviewCard extends StatelessWidget {
                 const SizedBox(height: 6),
                 Row(
                   children: [
-                    _FormatBadge(label: 'MP3 ${bitrate.kbps}k'),
+                    _FormatBadge(
+                      label: format == YoutubeAudioFormat.m4a
+                          ? 'M4A'
+                          : 'MP3 ${bitrate.kbps}k',
+                    ),
                     const SizedBox(width: 6),
                     Text(
                       'Con carátula y metadatos',
@@ -996,12 +1120,14 @@ class _DownloadProgressCard extends StatelessWidget {
   const _DownloadProgressCard({
     required this.progress,
     required this.previewInfo,
+    required this.format,
     required this.bitrate,
     required this.onCancel,
   });
 
   final YoutubeDownloadProgress progress;
   final YoutubeTrackInfo? previewInfo;
+  final YoutubeAudioFormat format;
   final YoutubeMp3Bitrate bitrate;
   final VoidCallback onCancel;
 
@@ -1096,14 +1222,17 @@ class _DownloadProgressCard extends StatelessWidget {
   }
 
   String _subtitleText() {
+    final qualityLabel = format == YoutubeAudioFormat.m4a
+        ? 'M4A ahorro'
+        : bitrate.label;
     if (progress.stage == YoutubeDownloadStage.downloading &&
         progress.etaSeconds > 0) {
-      return '${bitrate.label} • Quedan ~${progress.etaSeconds}s';
+      return '$qualityLabel • Quedan ~${progress.etaSeconds}s';
     }
     if (progress.message.isNotEmpty) {
       return progress.message;
     }
-    return 'Procesando audio en ${bitrate.label}...';
+    return 'Procesando audio ($qualityLabel)...';
   }
 
   ({IconData icon, String label}) _stageVisual(YoutubeDownloadStage stage) {
@@ -1118,7 +1247,9 @@ class _DownloadProgressCard extends StatelessWidget {
       ),
       YoutubeDownloadStage.converting => (
         icon: Icons.audiotrack_rounded,
-        label: 'Convirtiendo a MP3',
+        label: format == YoutubeAudioFormat.m4a
+            ? 'Empaquetando M4A'
+            : 'Convirtiendo a MP3',
       ),
       YoutubeDownloadStage.saving => (
         icon: Icons.library_music_rounded,
@@ -1255,7 +1386,7 @@ class _RecentDownloadTile extends StatelessWidget {
                   const SizedBox(height: 3),
                   Row(
                     children: [
-                      _FormatBadge(label: 'MP3 ${record.bitrateKbps}k'),
+                      _FormatBadge(label: record.formatBadgeLabel),
                       const SizedBox(width: 6),
                       Expanded(
                         child: Text(

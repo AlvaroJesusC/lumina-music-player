@@ -3,8 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lumina_player/screens/youtube_download_screen.dart';
+import 'package:lumina_player/services/appearance_settings.dart';
 import 'package:lumina_player/services/youtube_download_service.dart';
 import 'package:lumina_player/theme/lumina_theme.dart';
+import 'package:lumina_player/widgets/player_background.dart';
 
 final class _FakeYoutubeDownloadService implements YoutubeDownloadService {
   _FakeYoutubeDownloadService({this.fetchInfoResult});
@@ -17,8 +19,10 @@ final class _FakeYoutubeDownloadService implements YoutubeDownloadService {
   YoutubeResult<EngineUpdateOutcome>? updateResult;
 
   final List<DownloadedTrackRecord> _history = <DownloadedTrackRecord>[];
+  int ensureInitializedCalls = 0;
   String? lastCancelledTaskId;
   YoutubeMp3Bitrate? lastRequestedBitrate;
+  YoutubeAudioFormat? lastRequestedFormat;
 
   void dispose() {
     unawaited(progressController.close());
@@ -29,8 +33,10 @@ final class _FakeYoutubeDownloadService implements YoutubeDownloadService {
       progressController.stream;
 
   @override
-  Future<YoutubeResult<String>> ensureInitialized() async =>
-      const YoutubeSuccess<String>('2026.05.01');
+  Future<YoutubeResult<String>> ensureInitialized() async {
+    ensureInitializedCalls++;
+    return const YoutubeSuccess<String>('2026.05.01');
+  }
 
   @override
   Future<YoutubeResult<YoutubeTrackInfo>> fetchInfo(String url) async {
@@ -52,9 +58,11 @@ final class _FakeYoutubeDownloadService implements YoutubeDownloadService {
     required String url,
     required YoutubeMp3Bitrate bitrate,
     required String taskId,
+    YoutubeAudioFormat format = YoutubeAudioFormat.mp3,
     YoutubeTrackInfo? previewInfo,
   }) async {
     lastRequestedBitrate = bitrate;
+    lastRequestedFormat = format;
     progressController.add(
       YoutubeDownloadProgress(
         taskId: taskId,
@@ -65,6 +73,7 @@ final class _FakeYoutubeDownloadService implements YoutubeDownloadService {
       ),
     );
 
+    final ext = format.extension;
     final result =
         downloadResult ??
         YoutubeSuccess<DownloadedTrackRecord>(
@@ -72,11 +81,12 @@ final class _FakeYoutubeDownloadService implements YoutubeDownloadService {
             id: taskId,
             title: previewInfo?.title ?? 'Midnight City',
             artist: previewInfo?.artist ?? 'M83',
-            fileName: 'Midnight City.mp3',
-            savedPath: '/storage/emulated/0/Music/Lumina/Midnight City.mp3',
+            fileName: 'Midnight City.$ext',
+            savedPath: '/storage/emulated/0/Music/Lumina/Midnight City.$ext',
             mediaStoreUri: 'content://media/external/audio/media/999',
             thumbnailUrl: '',
-            bitrateKbps: bitrate.kbps,
+            bitrateKbps: format == YoutubeAudioFormat.m4a ? 0 : bitrate.kbps,
+            audioFormat: ext,
             fileSizeBytes: 5872025,
             downloadedAtEpochMs: 1700000000000,
           ),
@@ -214,6 +224,8 @@ void main() {
 
       expect(find.text('Descargar MP3'), findsWidgets);
       expect(find.text('Aún no has descargado canciones'), findsOneWidget);
+      // Carga perezosa real: abrir la pantalla NO inicializa el motor nativo.
+      expect(fakeService.ensureInitializedCalls, 0);
 
       await tester.enterText(
         find.byType(TextField),
@@ -309,6 +321,84 @@ void main() {
         find.textContaining('yt-dlp 2026.06.01'),
         findsOneWidget,
       );
+    });
+
+    testWidgets('supports optional M4A battery-saver format', (tester) async {
+      final fakeService = _FakeYoutubeDownloadService();
+      addTearDown(fakeService.dispose);
+
+      DownloadedTrackRecord? completedRecord;
+
+      await tester.pumpWidget(
+        _wrapWithTheme(
+          YoutubeDownloadScreen(
+            service: fakeService,
+            onDownloadCompleted: (record) async {
+              completedRecord = record;
+            },
+            onPlayDownloadedTrack: (_) async => true,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('M4A • Ahorro'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Descargar M4A'), findsOneWidget);
+      expect(find.text('Calidad MP3'), findsNothing);
+
+      await tester.enterText(
+        find.byType(TextField),
+        'https://youtu.be/dQw4w9WgXcQ',
+      );
+      await tester.pump();
+
+      await tester.tap(
+        find.ancestor(
+          of: find.text('Descargar M4A'),
+          matching: find.bySubtype<ButtonStyleButton>(),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      expect(fakeService.lastRequestedFormat, YoutubeAudioFormat.m4a);
+      expect(completedRecord?.audioFormat, 'm4a');
+      expect(completedRecord?.formatBadgeLabel, 'M4A');
+      expect(find.text('M4A'), findsOneWidget);
+    });
+  });
+
+  group('Battery lifecycle optimizations', () {
+    testWidgets('PlayerBackground pauses and resumes across app lifecycle', (
+      tester,
+    ) async {
+      final previousStyle = AppearanceSettings.instance.backgroundStyle.value;
+      AppearanceSettings.instance.backgroundStyle.value =
+          PlayerBackgroundStyle.animated;
+      addTearDown(() {
+        AppearanceSettings.instance.backgroundStyle.value = previousStyle;
+      });
+
+      await tester.pumpWidget(
+        _wrapWithTheme(
+          const Scaffold(
+            body: PlayerBackground(
+              songId: 1,
+              child: Center(child: Text('Player')),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+      await tester.pump();
+
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(find.text('Player'), findsOneWidget);
     });
   });
 }

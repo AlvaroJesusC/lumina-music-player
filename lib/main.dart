@@ -12,6 +12,11 @@ Future<void> main() async {
   // 1. Inicialización mínima obligatoria
   WidgetsFlutterBinding.ensureInitialized();
 
+  // Acotar la caché de imágenes en RAM para evitar picos de memoria y GC
+  // innecesario al recorrer bibliotecas extensas o miniaturas de descargas.
+  PaintingBinding.instance.imageCache.maximumSize = 120;
+  PaintingBinding.instance.imageCache.maximumSizeBytes = 45 << 20;
+
   // Cargar preferencias de apariencia, filtros, transiciones y ecualizador antes del primer paint
   await AppearanceSettings.instance.load();
   await LibraryFilterSettings.instance.load();

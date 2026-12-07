@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.provider.MediaStore
 import android.util.Log
 import com.yausername.ffmpeg.FFmpeg
@@ -30,11 +31,12 @@ import java.io.File
 import java.io.FileInputStream
 import java.util.Collections
 import kotlin.coroutines.resume
+import kotlin.math.roundToInt
 
 /**
- * Puente nativo Android para extraer audio de YouTube, convertirlo a MP3 con
- * FFmpeg (incrustando carátula y metadatos) y registrarlo en MediaStore bajo
- * `Music/Lumina/` para que aparezca al instante en la biblioteca de Lumina.
+ * Puente nativo Android para extraer audio de YouTube, convertirlo a MP3 (o
+ * guardarlo directamente en M4A sin recodificar para ahorrar batería) con
+ * carátula/metadatos y registrarlo en MediaStore bajo `Music/Lumina/`.
  *
  * Espejo del contrato Dart: `lib/native/youtube_mp3_contract.dart` (v1).
  */
@@ -49,17 +51,23 @@ class YoutubeMp3Channel(
         const val METHOD_CHANNEL_NAME = "com.example.lumina_player/youtube_mp3"
         const val PROGRESS_CHANNEL_NAME = "com.example.lumina_player/youtube_mp3_progress"
         private const val LUMINA_SUBFOLDER = "Lumina"
+        private const val PROGRESS_THROTTLE_MS = 250L
     }
 
     private val methodChannel = MethodChannel(messenger, METHOD_CHANNEL_NAME)
     private val progressChannel = EventChannel(messenger, PROGRESS_CHANNEL_NAME)
     private val mainHandler = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val initMutex = Mutex()
+    private val ytdlMutex = Mutex()
+    private val ffmpegMutex = Mutex()
+    private val activeTasks = Collections.synchronizedSet(mutableSetOf<String>())
     private val cancelledTasks = Collections.synchronizedSet(mutableSetOf<String>())
 
     @Volatile
-    private var engineInitialized = false
+    private var ytdlInitialized = false
+
+    @Volatile
+    private var ffmpegInitialized = false
 
     @Volatile
     private var eventSink: EventChannel.EventSink? = null
@@ -73,6 +81,18 @@ class YoutubeMp3Channel(
         methodChannel.setMethodCallHandler(null)
         progressChannel.setStreamHandler(null)
         eventSink = null
+
+        // Destruir procesos nativos activos para evitar consumo huérfano de CPU/batería.
+        val tasksSnapshot = synchronized(activeTasks) { activeTasks.toList() }
+        for (taskId in tasksSnapshot) {
+            cancelledTasks.add(taskId)
+            try {
+                YoutubeDL.getInstance().destroyProcessById(taskId)
+            } catch (e: Exception) {
+                Log.w(TAG, "No se pudo detener proceso activo $taskId al cerrar", e)
+            }
+        }
+        activeTasks.clear()
         scope.cancel()
     }
 
@@ -99,11 +119,12 @@ class YoutubeMp3Channel(
                 val url = call.argument<String>("url")?.trim().orEmpty()
                 val taskId = call.argument<String>("taskId")?.trim().orEmpty()
                 val bitrateKbps = call.argument<Int>("bitrateKbps") ?: 192
+                val audioFormat = call.argument<String>("audioFormat")?.trim()?.lowercase() ?: "mp3"
                 if (url.isEmpty() || taskId.isEmpty()) {
                     result.error("INVALID_ARGS", "Falta url o taskId.", null)
                     return
                 }
-                handleDownloadMp3(url, bitrateKbps, taskId, result)
+                handleDownloadAudio(url, bitrateKbps, audioFormat, taskId, result)
             }
             "cancelDownload" -> {
                 val taskId = call.argument<String>("taskId")?.trim().orEmpty()
@@ -114,20 +135,29 @@ class YoutubeMp3Channel(
         }
     }
 
-    private suspend fun ensureEngineReady() {
-        if (engineInitialized) return
-        initMutex.withLock {
-            if (engineInitialized) return
+    private suspend fun ensureYoutubeDlReady() {
+        if (ytdlInitialized) return
+        ytdlMutex.withLock {
+            if (ytdlInitialized) return
             YoutubeDL.getInstance().init(appContext)
+            ytdlInitialized = true
+        }
+    }
+
+    private suspend fun ensureFfmpegReady() {
+        if (ffmpegInitialized) return
+        ffmpegMutex.withLock {
+            if (ffmpegInitialized) return
             FFmpeg.getInstance().init(appContext)
-            engineInitialized = true
+            ffmpegInitialized = true
         }
     }
 
     private fun handleEnsureInitialized(result: MethodChannel.Result) {
         scope.launch {
             try {
-                ensureEngineReady()
+                ensureYoutubeDlReady()
+                ensureFfmpegReady()
                 val version = YoutubeDL.getInstance().version(appContext) ?: ""
                 replySuccess(
                     result,
@@ -147,13 +177,15 @@ class YoutubeMp3Channel(
     private fun handleFetchInfo(url: String, result: MethodChannel.Result) {
         scope.launch {
             try {
-                ensureEngineReady()
+                // Solo inicializamos yt-dlp (no FFmpeg) para ahorrar CPU y RAM en vistas previas.
+                ensureYoutubeDlReady()
                 val request = YoutubeDLRequest(url).apply {
                     addOption("--no-playlist")
                 }
                 val info = YoutubeDL.getInstance().getInfo(request)
                 val title = info.title?.trim().orEmpty().ifEmpty { "Sin título" }
                 val artist = info.uploader?.trim().orEmpty().ifEmpty { "YouTube" }
+                val version = YoutubeDL.getInstance().version(appContext) ?: ""
 
                 replySuccess(
                     result,
@@ -165,6 +197,7 @@ class YoutubeMp3Channel(
                         "durationSeconds" to info.duration,
                         "thumbnailUrl" to (info.thumbnail ?: ""),
                         "webpageUrl" to (info.webpageUrl ?: url),
+                        "engineVersion" to version,
                     ),
                 )
             } catch (e: YoutubeDLException) {
@@ -177,19 +210,31 @@ class YoutubeMp3Channel(
         }
     }
 
-    private fun handleDownloadMp3(
+    private fun handleDownloadAudio(
         url: String,
         bitrateKbps: Int,
+        audioFormat: String,
         taskId: String,
         result: MethodChannel.Result,
     ) {
         scope.launch {
             cancelledTasks.remove(taskId)
+            activeTasks.add(taskId)
             val safeTaskId = taskId.replace(Regex("[^a-zA-Z0-9_-]"), "_")
-            val stagingDir = File(appContext.cacheDir, "yt_mp3/$safeTaskId")
+            val cacheRoot = File(appContext.cacheDir, "yt_mp3")
+            val stagingDir = File(cacheRoot, safeTaskId)
+            val normalizedFormat = if (audioFormat == "m4a") "m4a" else "mp3"
+            val safeBitrate = when (bitrateKbps) {
+                128, 192, 320 -> bitrateKbps
+                else -> 192
+            }
+
             try {
+                cleanupStaleStagingDirs(cacheRoot, currentSafeTaskId = safeTaskId)
+
                 emitProgress(taskId, "initializing", 0.0, -1, "Inicializando motor de audio...")
-                ensureEngineReady()
+                ensureYoutubeDlReady()
+                ensureFfmpegReady()
 
                 if (cancelledTasks.contains(taskId)) {
                     replyError(result, "CANCELLED", "Descarga cancelada.")
@@ -199,19 +244,24 @@ class YoutubeMp3Channel(
                 if (stagingDir.exists()) stagingDir.deleteRecursively()
                 stagingDir.mkdirs()
 
-                val safeBitrate = when (bitrateKbps) {
-                    128, 192, 320 -> bitrateKbps
-                    else -> 192
-                }
-
                 emitProgress(taskId, "downloading", 0.0, -1, "Conectando con YouTube...")
 
                 val outputTemplate = File(stagingDir, "%(title).120B.%(ext)s").absolutePath
                 val request = YoutubeDLRequest(url).apply {
                     addOption("--no-playlist")
-                    addOption("-x")
-                    addOption("--audio-format", "mp3")
-                    addOption("--audio-quality", "${safeBitrate}K")
+                    if (normalizedFormat == "m4a") {
+                        // Modo ahorro de batería: prioriza el flujo M4A (AAC) nativo de YouTube
+                        // para evitar recodificación pesada de CPU con FFmpeg.
+                        addOption("-f", "bestaudio[ext=m4a]/bestaudio")
+                        addOption("-x")
+                        addOption("--audio-format", "m4a")
+                    } else {
+                        addOption("-x")
+                        addOption("--audio-format", "mp3")
+                        addOption("--audio-quality", "${safeBitrate}K")
+                    }
+                    // Limitar a 2 hilos de FFmpeg evita picos de calor y consumo extremo en SoCs móviles.
+                    addOption("--postprocessor-args", "ffmpeg:-threads 2")
                     addOption("--embed-thumbnail")
                     addOption("--convert-thumbnails", "jpg")
                     addOption("--add-metadata")
@@ -221,6 +271,9 @@ class YoutubeMp3Channel(
                 }
 
                 var convertingEmitted = false
+                var lastEmitTimeMs = 0L
+                var lastEmittedPercent = -1
+
                 YoutubeDL.getInstance().execute(request, taskId) { progress, etaInSeconds, line ->
                     if (cancelledTasks.contains(taskId)) return@execute
                     val lower = line.lowercase()
@@ -232,22 +285,39 @@ class YoutubeMp3Channel(
                             lower.contains("deleting original file")
 
                     if (isPostProcessing || convertingEmitted) {
-                        convertingEmitted = true
-                        emitProgress(
-                            taskId = taskId,
-                            stage = "converting",
-                            progress = 100.0,
-                            etaSeconds = -1,
-                            message = "Convirtiendo a MP3 e incrustando carátula...",
-                        )
+                        if (!convertingEmitted) {
+                            convertingEmitted = true
+                            val message = if (normalizedFormat == "m4a") {
+                                "Empaquetando M4A e incrustando carátula..."
+                            } else {
+                                "Convirtiendo a MP3 e incrustando carátula..."
+                            }
+                            emitProgress(
+                                taskId = taskId,
+                                stage = "converting",
+                                progress = 100.0,
+                                etaSeconds = -1,
+                                message = message,
+                            )
+                        }
                     } else if (progress >= 0f) {
-                        emitProgress(
-                            taskId = taskId,
-                            stage = "downloading",
-                            progress = progress.toDouble().coerceIn(0.0, 100.0),
-                            etaSeconds = etaInSeconds.toInt(),
-                            message = "Descargando audio...",
-                        )
+                        val now = SystemClock.elapsedRealtime()
+                        val clamped = progress.toDouble().coerceIn(0.0, 100.0)
+                        val roundedPct = clamped.roundToInt()
+                        val shouldEmit =
+                            roundedPct == 100 ||
+                                (roundedPct != lastEmittedPercent && (now - lastEmitTimeMs) >= PROGRESS_THROTTLE_MS)
+                        if (shouldEmit) {
+                            lastEmitTimeMs = now
+                            lastEmittedPercent = roundedPct
+                            emitProgress(
+                                taskId = taskId,
+                                stage = "downloading",
+                                progress = clamped,
+                                etaSeconds = etaInSeconds.toInt(),
+                                message = "Descargando audio...",
+                            )
+                        }
                     }
                 }
 
@@ -256,15 +326,23 @@ class YoutubeMp3Channel(
                     return@launch
                 }
 
-                val mp3File = stagingDir
+                val outputFile = stagingDir
                     .listFiles()
-                    ?.filter { it.isFile && it.extension.equals("mp3", ignoreCase = true) }
+                    ?.filter {
+                        it.isFile && (
+                            it.extension.equals(normalizedFormat, ignoreCase = true) ||
+                                it.extension.equals("mp3", ignoreCase = true) ||
+                                it.extension.equals("m4a", ignoreCase = true)
+                            )
+                    }
                     ?.maxByOrNull { it.length() }
-                    ?: throw IllegalStateException("No se generó el archivo MP3.")
+                    ?: throw IllegalStateException("No se generó el archivo de audio.")
 
+                val finalExt = outputFile.extension.lowercase().ifEmpty { normalizedFormat }
                 emitProgress(taskId, "saving", 100.0, 0, "Guardando en tu biblioteca...")
 
-                val saved = saveMp3ToMusicLibrary(mp3File)
+                val saved = saveAudioToMusicLibrary(outputFile, finalExt)
+                val version = YoutubeDL.getInstance().version(appContext) ?: ""
 
                 emitProgress(taskId, "completed", 100.0, 0, "¡Listo! Agregado a tu biblioteca.")
 
@@ -276,7 +354,9 @@ class YoutubeMp3Channel(
                         "savedPath" to saved.savedPath,
                         "mediaStoreUri" to saved.mediaStoreUri,
                         "fileSizeBytes" to saved.fileSizeBytes,
-                        "bitrateKbps" to safeBitrate,
+                        "bitrateKbps" to if (finalExt == "m4a") 0 else safeBitrate,
+                        "audioFormat" to finalExt,
+                        "engineVersion" to version,
                     ),
                 )
             } catch (e: YoutubeDLException) {
@@ -289,16 +369,17 @@ class YoutubeMp3Channel(
             } catch (e: InterruptedException) {
                 replyError(result, "CANCELLED", "Descarga cancelada.")
             } catch (e: SecurityException) {
-                Log.e(TAG, "Error de permisos guardando MP3", e)
+                Log.e(TAG, "Error de permisos guardando audio", e)
                 replyError(result, "STORAGE_WRITE_FAILED", e.message ?: "Sin permiso para guardar en Música.")
             } catch (e: Exception) {
                 if (cancelledTasks.contains(taskId)) {
                     replyError(result, "CANCELLED", "Descarga cancelada.")
                 } else {
-                    Log.e(TAG, "Error inesperado descargando MP3", e)
+                    Log.e(TAG, "Error inesperado descargando audio", e)
                     replyError(result, "UNKNOWN", e.message ?: "No se pudo completar la descarga.")
                 }
             } finally {
+                activeTasks.remove(taskId)
                 cancelledTasks.remove(taskId)
                 try {
                     stagingDir.deleteRecursively()
@@ -308,9 +389,25 @@ class YoutubeMp3Channel(
         }
     }
 
+    private fun cleanupStaleStagingDirs(cacheRoot: File, currentSafeTaskId: String) {
+        if (!cacheRoot.exists()) return
+        val activeSafeIds = synchronized(activeTasks) {
+            activeTasks.map { it.replace(Regex("[^a-zA-Z0-9_-]"), "_") }.toSet()
+        }
+        cacheRoot.listFiles()?.forEach { child ->
+            if (child.name != currentSafeTaskId && child.name !in activeSafeIds) {
+                try {
+                    child.deleteRecursively()
+                } catch (_: Exception) {
+                }
+            }
+        }
+    }
+
     private fun handleCancelDownload(taskId: String, result: MethodChannel.Result) {
         if (taskId.isNotEmpty()) {
             cancelledTasks.add(taskId)
+            activeTasks.remove(taskId)
             try {
                 YoutubeDL.getInstance().destroyProcessById(taskId)
             } catch (e: Exception) {
@@ -323,7 +420,8 @@ class YoutubeMp3Channel(
     private fun handleUpdateEngine(result: MethodChannel.Result) {
         scope.launch {
             try {
-                ensureEngineReady()
+                // Solo necesitamos yt-dlp inicializado para actualizar el binario.
+                ensureYoutubeDlReady()
                 val status = YoutubeDL.getInstance().updateYoutubeDL(
                     appContext,
                     YoutubeDL.UpdateChannel.STABLE,
@@ -349,17 +447,22 @@ class YoutubeMp3Channel(
         }
     }
 
-    private data class SavedMp3Info(
+    private data class SavedAudioInfo(
         val fileName: String,
         val savedPath: String,
         val mediaStoreUri: String,
         val fileSizeBytes: Long,
     )
 
-    private suspend fun saveMp3ToMusicLibrary(sourceFile: File): SavedMp3Info =
+    private suspend fun saveAudioToMusicLibrary(
+        sourceFile: File,
+        extension: String,
+    ): SavedAudioInfo =
         withContext(Dispatchers.IO) {
             val cleanBaseName = sanitizeFileName(sourceFile.nameWithoutExtension)
-            val fileName = "$cleanBaseName.mp3"
+            val safeExt = if (extension == "m4a") "m4a" else "mp3"
+            val mimeType = if (safeExt == "m4a") "audio/mp4" else "audio/mpeg"
+            val fileName = "$cleanBaseName.$safeExt"
             val fileSize = sourceFile.length()
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -367,7 +470,7 @@ class YoutubeMp3Channel(
                 val relativePath = "${Environment.DIRECTORY_MUSIC}/$LUMINA_SUBFOLDER/"
                 val values = ContentValues().apply {
                     put(MediaStore.Audio.Media.DISPLAY_NAME, fileName)
-                    put(MediaStore.Audio.Media.MIME_TYPE, "audio/mpeg")
+                    put(MediaStore.Audio.Media.MIME_TYPE, mimeType)
                     put(MediaStore.Audio.Media.RELATIVE_PATH, relativePath)
                     put(MediaStore.Audio.Media.IS_MUSIC, 1)
                     put(MediaStore.Audio.Media.IS_PENDING, 1)
@@ -410,7 +513,7 @@ class YoutubeMp3Channel(
                     }
                 }
 
-                SavedMp3Info(
+                SavedAudioInfo(
                     fileName = resolvedName,
                     savedPath = resolvedPath,
                     mediaStoreUri = itemUri.toString(),
@@ -425,7 +528,7 @@ class YoutubeMp3Channel(
                 var targetFile = File(targetDir, fileName)
                 var suffix = 1
                 while (targetFile.exists()) {
-                    targetFile = File(targetDir, "${cleanBaseName}_$suffix.mp3")
+                    targetFile = File(targetDir, "${cleanBaseName}_$suffix.$safeExt")
                     suffix++
                 }
 
@@ -435,7 +538,7 @@ class YoutubeMp3Channel(
                     MediaScannerConnection.scanFile(
                         appContext,
                         arrayOf(targetFile.absolutePath),
-                        arrayOf("audio/mpeg"),
+                        arrayOf(mimeType),
                     ) { _, uri ->
                         if (cont.isActive) {
                             cont.resume(uri?.toString() ?: "")
@@ -443,7 +546,7 @@ class YoutubeMp3Channel(
                     }
                 }
 
-                SavedMp3Info(
+                SavedAudioInfo(
                     fileName = targetFile.name,
                     savedPath = targetFile.absolutePath,
                     mediaStoreUri = scannedUri,
