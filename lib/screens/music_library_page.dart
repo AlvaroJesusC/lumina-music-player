@@ -12,6 +12,7 @@ import 'package:package_info_plus/package_info_plus.dart';
 import '../models/playlist_model.dart';
 import '../services/appearance_settings.dart';
 import '../services/library_filter_settings.dart';
+import '../services/youtube_download_service.dart';
 import '../services/audio_handler.dart';
 import '../services/audio_service_instance.dart';
 import '../servicios/servicio_actualizador.dart';
@@ -22,6 +23,7 @@ import '../theme/lumina_shapes.dart';
 import 'create_playlist_screen.dart';
 import 'add_songs_screen.dart';
 import 'full_player_screen.dart';
+import 'youtube_download_screen.dart';
 import '../widgets/queue_bottom_sheet.dart';
 import '../widgets/cached_artwork.dart';
 import '../widgets/dialogo_actualizacion.dart';
@@ -497,6 +499,72 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
     await _loadSongs();
   }
 
+  SongModel? _findDownloadedSong(DownloadedTrackRecord record) {
+    final lowerPath = record.savedPath.trim().toLowerCase();
+    final lowerFile = record.fileName.trim().toLowerCase();
+    final lowerTitle = record.title.trim().toLowerCase();
+    final lowerUri = record.mediaStoreUri.trim().toLowerCase();
+
+    for (final song in _songs) {
+      if (lowerPath.isNotEmpty && song.data.toLowerCase() == lowerPath) {
+        return song;
+      }
+      if (lowerUri.isNotEmpty && (song.uri ?? '').toLowerCase() == lowerUri) {
+        return song;
+      }
+      if (lowerFile.isNotEmpty &&
+          song.data.toLowerCase().endsWith('/$lowerFile')) {
+        return song;
+      }
+    }
+    for (final song in _songs) {
+      if (lowerTitle.isNotEmpty &&
+          song.title.trim().toLowerCase() == lowerTitle) {
+        return song;
+      }
+    }
+    return null;
+  }
+
+  Future<void> _handleDownloadedTrackAdded(DownloadedTrackRecord record) async {
+    await _loadSongs();
+    if (_findDownloadedSong(record) == null && mounted) {
+      await Future<void>.delayed(LuminaMotion.standardSet.crossfade);
+      if (mounted) {
+        await _loadSongs();
+      }
+    }
+  }
+
+  Future<bool> _handlePlayDownloadedTrack(DownloadedTrackRecord record) async {
+    var song = _findDownloadedSong(record);
+    if (song == null) {
+      await _loadSongs();
+      song = _findDownloadedSong(record);
+    }
+    if (song == null || !mounted) return false;
+    await _playSong(song);
+    return true;
+  }
+
+  void _openYoutubeDownloadScreen() {
+    LuminaHaptics.fire(context, HapticEvent.select);
+    unawaited(
+      Navigator.of(context)
+          .push<void>(
+            MaterialPageRoute<void>(
+              builder: (_) => YoutubeDownloadScreen(
+                onDownloadCompleted: _handleDownloadedTrackAdded,
+                onPlayDownloadedTrack: _handlePlayDownloadedTrack,
+              ),
+            ),
+          )
+          .catchError((Object e, StackTrace s) {
+            debugPrint('Error abriendo pantalla de descargas: $e\n$s');
+          }),
+    );
+  }
+
   List<SongModel> get _filteredSongs => _cachedFilteredSongs;
 
   List<SongModel> get _favoriteSongs => _cachedFavoriteSongs;
@@ -853,6 +921,18 @@ class _MusicLibraryPageState extends State<MusicLibraryPage> {
               title: 'Tu biblioteca',
               subtitle: '${displaySongs.length} canciones',
               actions: [
+                IconButton(
+                  constraints: const BoxConstraints(
+                    minWidth: 48,
+                    minHeight: 48,
+                  ),
+                  onPressed: _openYoutubeDownloadScreen,
+                  icon: Icon(
+                    Icons.download_rounded,
+                    color: colors.textPrimary,
+                  ),
+                  tooltip: 'Descargar música MP3',
+                ),
                 if (displaySongs.isNotEmpty)
                   IconButton(
                     constraints: const BoxConstraints(
