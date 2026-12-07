@@ -112,7 +112,19 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
 
   Future<void> _pasteFromClipboard() async {
     final messenger = ScaffoldMessenger.of(context);
-    final data = await Clipboard.getData(Clipboard.kTextPlain);
+    ClipboardData? data;
+    try {
+      data = await Clipboard.getData(Clipboard.kTextPlain);
+    } on PlatformException catch (e, s) {
+      debugPrint('Error leyendo portapapeles: $e\n$s');
+      if (!mounted) return;
+      _showFeedbackSnackBar(
+        messenger,
+        icon: Icons.content_paste_off_rounded,
+        message: 'No se pudo leer el portapapeles.',
+      );
+      return;
+    }
     if (!mounted) return;
     final raw = data?.text?.trim() ?? '';
     if (raw.isEmpty) {
@@ -136,8 +148,13 @@ class _YoutubeDownloadScreenState extends State<YoutubeDownloadScreen> {
       }
     });
 
-    if (normalized != null && !_isDownloading) {
-      await _analyzeCurrentUrl();
+    if (normalized != null) {
+      _showFeedbackSnackBar(
+        messenger,
+        icon: Icons.link_rounded,
+        isAccent: true,
+        message: 'Enlace pegado. Toca Vista previa o Descargar.',
+      );
     }
   }
 

@@ -18,6 +18,8 @@ import io.flutter.plugin.common.BinaryMessenger
 import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -30,6 +32,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileInputStream
 import java.util.Collections
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 import kotlin.math.roundToInt
 
@@ -57,7 +60,10 @@ class YoutubeMp3Channel(
     private val methodChannel = MethodChannel(messenger, METHOD_CHANNEL_NAME)
     private val progressChannel = EventChannel(messenger, PROGRESS_CHANNEL_NAME)
     private val mainHandler = Handler(Looper.getMainLooper())
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val coroutineErrorHandler = CoroutineExceptionHandler { _, throwable ->
+        Log.e(TAG, "Error no capturado en corrutina de YoutubeMp3Channel", throwable)
+    }
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO + coroutineErrorHandler)
     private val ytdlMutex = Mutex()
     private val ffmpegMutex = Mutex()
     private val activeTasks = Collections.synchronizedSet(mutableSetOf<String>())
@@ -87,9 +93,11 @@ class YoutubeMp3Channel(
         for (taskId in tasksSnapshot) {
             cancelledTasks.add(taskId)
             try {
-                YoutubeDL.getInstance().destroyProcessById(taskId)
-            } catch (e: Exception) {
-                Log.w(TAG, "No se pudo detener proceso activo $taskId al cerrar", e)
+                if (ytdlInitialized) {
+                    YoutubeDL.getInstance().destroyProcessById(taskId)
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "No se pudo detener proceso activo $taskId al cerrar", t)
             }
         }
         activeTasks.clear()
@@ -105,33 +113,61 @@ class YoutubeMp3Channel(
     }
 
     override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
-        when (call.method) {
-            "ensureInitialized" -> handleEnsureInitialized(result)
-            "fetchInfo" -> {
-                val url = call.argument<String>("url")?.trim().orEmpty()
-                if (url.isEmpty()) {
-                    result.error("INVALID_URL", "URL vacía.", null)
-                    return
+        val safeResult = SafeResult(mainHandler, result)
+        try {
+            when (call.method) {
+                "ensureInitialized" -> handleEnsureInitialized(safeResult)
+                "fetchInfo" -> {
+                    val url = call.argument<String>("url")?.trim().orEmpty()
+                    if (url.isEmpty()) {
+                        safeResult.error("INVALID_URL", "URL vacía.")
+                        return
+                    }
+                    handleFetchInfo(url, safeResult)
                 }
-                handleFetchInfo(url, result)
-            }
-            "downloadMp3" -> {
-                val url = call.argument<String>("url")?.trim().orEmpty()
-                val taskId = call.argument<String>("taskId")?.trim().orEmpty()
-                val bitrateKbps = call.argument<Int>("bitrateKbps") ?: 192
-                val audioFormat = call.argument<String>("audioFormat")?.trim()?.lowercase() ?: "mp3"
-                if (url.isEmpty() || taskId.isEmpty()) {
-                    result.error("INVALID_ARGS", "Falta url o taskId.", null)
-                    return
+                "downloadMp3" -> {
+                    val url = call.argument<String>("url")?.trim().orEmpty()
+                    val taskId = call.argument<String>("taskId")?.trim().orEmpty()
+                    val bitrateKbps = call.argument<Int>("bitrateKbps") ?: 192
+                    val audioFormat = call.argument<String>("audioFormat")?.trim()?.lowercase() ?: "mp3"
+                    if (url.isEmpty() || taskId.isEmpty()) {
+                        safeResult.error("INVALID_ARGS", "Falta url o taskId.")
+                        return
+                    }
+                    handleDownloadAudio(url, bitrateKbps, audioFormat, taskId, safeResult)
                 }
-                handleDownloadAudio(url, bitrateKbps, audioFormat, taskId, result)
+                "cancelDownload" -> {
+                    val taskId = call.argument<String>("taskId")?.trim().orEmpty()
+                    handleCancelDownload(taskId, safeResult)
+                }
+                "updateEngine" -> handleUpdateEngine(safeResult)
+                else -> safeResult.notImplemented()
             }
-            "cancelDownload" -> {
-                val taskId = call.argument<String>("taskId")?.trim().orEmpty()
-                handleCancelDownload(taskId, result)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error en onMethodCall(${call.method})", t)
+            safeResult.error("UNKNOWN", formatThrowable(t, "Error ejecutando ${call.method}."))
+        }
+    }
+
+    private fun verifyNativeLibraries(requireFfmpeg: Boolean) {
+        val nativeDirPath = appContext.applicationInfo.nativeLibraryDir
+        val nativeDir = File(nativeDirPath)
+        val pythonSo = File(nativeDir, "libpython.so")
+        val pythonZip = File(nativeDir, "libpython.zip.so")
+        if (!pythonSo.exists() || !pythonZip.exists()) {
+            throw IllegalStateException(
+                "Faltan binarios nativos de Python en el APK (${nativeDir.absolutePath}). " +
+                    "Reinstala el APK compilado para la arquitectura de tu dispositivo.",
+            )
+        }
+        if (requireFfmpeg) {
+            val ffmpegSo = File(nativeDir, "libffmpeg.so")
+            val ffmpegZip = File(nativeDir, "libffmpeg.zip.so")
+            if (!ffmpegSo.exists() || !ffmpegZip.exists()) {
+                throw IllegalStateException(
+                    "Faltan binarios nativos de FFmpeg en el APK (${nativeDir.absolutePath}).",
+                )
             }
-            "updateEngine" -> handleUpdateEngine(result)
-            else -> result.notImplemented()
         }
     }
 
@@ -139,6 +175,7 @@ class YoutubeMp3Channel(
         if (ytdlInitialized) return
         ytdlMutex.withLock {
             if (ytdlInitialized) return
+            verifyNativeLibraries(requireFfmpeg = false)
             YoutubeDL.getInstance().init(appContext)
             ytdlInitialized = true
         }
@@ -148,33 +185,35 @@ class YoutubeMp3Channel(
         if (ffmpegInitialized) return
         ffmpegMutex.withLock {
             if (ffmpegInitialized) return
+            verifyNativeLibraries(requireFfmpeg = true)
             FFmpeg.getInstance().init(appContext)
             ffmpegInitialized = true
         }
     }
 
-    private fun handleEnsureInitialized(result: MethodChannel.Result) {
+    private fun handleEnsureInitialized(result: SafeResult) {
         scope.launch {
             try {
                 ensureYoutubeDlReady()
                 ensureFfmpegReady()
                 val version = YoutubeDL.getInstance().version(appContext) ?: ""
-                replySuccess(
-                    result,
+                result.success(
                     mapOf(
                         "v" to CONTRACT_VERSION,
                         "ok" to true,
                         "version" to version,
                     ),
                 )
-            } catch (e: Exception) {
-                Log.e(TAG, "Error inicializando motor yt-dlp/FFmpeg", e)
-                replyError(result, "ENGINE_INIT_FAILED", e.message ?: "No se pudo inicializar el motor.")
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.e(TAG, "Error inicializando motor yt-dlp/FFmpeg", t)
+                result.error("ENGINE_INIT_FAILED", formatThrowable(t, "No se pudo inicializar el motor."))
             }
         }
     }
 
-    private fun handleFetchInfo(url: String, result: MethodChannel.Result) {
+    private fun handleFetchInfo(url: String, result: SafeResult) {
         scope.launch {
             try {
                 // Solo inicializamos yt-dlp (no FFmpeg) para ahorrar CPU y RAM en vistas previas.
@@ -187,8 +226,7 @@ class YoutubeMp3Channel(
                 val artist = info.uploader?.trim().orEmpty().ifEmpty { "YouTube" }
                 val version = YoutubeDL.getInstance().version(appContext) ?: ""
 
-                replySuccess(
-                    result,
+                result.success(
                     mapOf(
                         "v" to CONTRACT_VERSION,
                         "id" to (info.id ?: ""),
@@ -200,12 +238,19 @@ class YoutubeMp3Channel(
                         "engineVersion" to version,
                     ),
                 )
+            } catch (c: CancellationException) {
+                throw c
             } catch (e: YoutubeDLException) {
                 Log.e(TAG, "Error obteniendo info de YouTube", e)
-                replyError(result, "EXTRACTION_FAILED", sanitizeEngineError(e.message))
-            } catch (e: Exception) {
-                Log.e(TAG, "Error inesperado obteniendo info", e)
-                replyError(result, "UNKNOWN", e.message ?: "Error al analizar el enlace.")
+                result.error("EXTRACTION_FAILED", sanitizeEngineError(e.message))
+            } catch (t: Throwable) {
+                Log.e(TAG, "Error inesperado obteniendo info", t)
+                val code = if (t is LinkageError || t is ExceptionInInitializerError) {
+                    "ENGINE_INIT_FAILED"
+                } else {
+                    "UNKNOWN"
+                }
+                result.error(code, formatThrowable(t, "Error al analizar el enlace."))
             }
         }
     }
@@ -215,7 +260,7 @@ class YoutubeMp3Channel(
         bitrateKbps: Int,
         audioFormat: String,
         taskId: String,
-        result: MethodChannel.Result,
+        result: SafeResult,
     ) {
         scope.launch {
             cancelledTasks.remove(taskId)
@@ -237,7 +282,7 @@ class YoutubeMp3Channel(
                 ensureFfmpegReady()
 
                 if (cancelledTasks.contains(taskId)) {
-                    replyError(result, "CANCELLED", "Descarga cancelada.")
+                    result.error("CANCELLED", "Descarga cancelada.")
                     return@launch
                 }
 
@@ -322,7 +367,7 @@ class YoutubeMp3Channel(
                 }
 
                 if (cancelledTasks.contains(taskId)) {
-                    replyError(result, "CANCELLED", "Descarga cancelada.")
+                    result.error("CANCELLED", "Descarga cancelada.")
                     return@launch
                 }
 
@@ -346,8 +391,7 @@ class YoutubeMp3Channel(
 
                 emitProgress(taskId, "completed", 100.0, 0, "¡Listo! Agregado a tu biblioteca.")
 
-                replySuccess(
-                    result,
+                result.success(
                     mapOf(
                         "v" to CONTRACT_VERSION,
                         "fileName" to saved.fileName,
@@ -359,31 +403,38 @@ class YoutubeMp3Channel(
                         "engineVersion" to version,
                     ),
                 )
+            } catch (c: CancellationException) {
+                throw c
             } catch (e: YoutubeDLException) {
                 if (cancelledTasks.contains(taskId)) {
-                    replyError(result, "CANCELLED", "Descarga cancelada.")
+                    result.error("CANCELLED", "Descarga cancelada.")
                 } else {
                     Log.e(TAG, "Error en descarga yt-dlp", e)
-                    replyError(result, "EXTRACTION_FAILED", sanitizeEngineError(e.message))
+                    result.error("EXTRACTION_FAILED", sanitizeEngineError(e.message))
                 }
             } catch (e: InterruptedException) {
-                replyError(result, "CANCELLED", "Descarga cancelada.")
+                result.error("CANCELLED", "Descarga cancelada.")
             } catch (e: SecurityException) {
                 Log.e(TAG, "Error de permisos guardando audio", e)
-                replyError(result, "STORAGE_WRITE_FAILED", e.message ?: "Sin permiso para guardar en Música.")
-            } catch (e: Exception) {
+                result.error("STORAGE_WRITE_FAILED", e.message ?: "Sin permiso para guardar en Música.")
+            } catch (t: Throwable) {
                 if (cancelledTasks.contains(taskId)) {
-                    replyError(result, "CANCELLED", "Descarga cancelada.")
+                    result.error("CANCELLED", "Descarga cancelada.")
                 } else {
-                    Log.e(TAG, "Error inesperado descargando audio", e)
-                    replyError(result, "UNKNOWN", e.message ?: "No se pudo completar la descarga.")
+                    Log.e(TAG, "Error inesperado descargando audio", t)
+                    val code = if (t is LinkageError || t is ExceptionInInitializerError) {
+                        "ENGINE_INIT_FAILED"
+                    } else {
+                        "UNKNOWN"
+                    }
+                    result.error(code, formatThrowable(t, "No se pudo completar la descarga."))
                 }
             } finally {
                 activeTasks.remove(taskId)
                 cancelledTasks.remove(taskId)
                 try {
                     stagingDir.deleteRecursively()
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
@@ -398,26 +449,28 @@ class YoutubeMp3Channel(
             if (child.name != currentSafeTaskId && child.name !in activeSafeIds) {
                 try {
                     child.deleteRecursively()
-                } catch (_: Exception) {
+                } catch (_: Throwable) {
                 }
             }
         }
     }
 
-    private fun handleCancelDownload(taskId: String, result: MethodChannel.Result) {
+    private fun handleCancelDownload(taskId: String, result: SafeResult) {
         if (taskId.isNotEmpty()) {
             cancelledTasks.add(taskId)
             activeTasks.remove(taskId)
             try {
-                YoutubeDL.getInstance().destroyProcessById(taskId)
-            } catch (e: Exception) {
-                Log.w(TAG, "No se pudo destruir proceso $taskId", e)
+                if (ytdlInitialized) {
+                    YoutubeDL.getInstance().destroyProcessById(taskId)
+                }
+            } catch (t: Throwable) {
+                Log.w(TAG, "No se pudo destruir proceso $taskId", t)
             }
         }
-        replySuccess(result, mapOf("v" to CONTRACT_VERSION, "cancelled" to true))
+        result.success(mapOf("v" to CONTRACT_VERSION, "cancelled" to true))
     }
 
-    private fun handleUpdateEngine(result: MethodChannel.Result) {
+    private fun handleUpdateEngine(result: SafeResult) {
         scope.launch {
             try {
                 // Solo necesitamos yt-dlp inicializado para actualizar el binario.
@@ -432,17 +485,18 @@ class YoutubeMp3Channel(
                     null -> "already_up_to_date"
                 }
                 val version = YoutubeDL.getInstance().version(appContext) ?: ""
-                replySuccess(
-                    result,
+                result.success(
                     mapOf(
                         "v" to CONTRACT_VERSION,
                         "status" to statusCode,
                         "version" to version,
                     ),
                 )
-            } catch (e: Exception) {
-                Log.e(TAG, "Error actualizando yt-dlp", e)
-                replyError(result, "UPDATE_FAILED", sanitizeEngineError(e.message))
+            } catch (c: CancellationException) {
+                throw c
+            } catch (t: Throwable) {
+                Log.e(TAG, "Error actualizando yt-dlp", t)
+                result.error("UPDATE_FAILED", formatThrowable(t, "No se pudo actualizar el motor."))
             }
         }
     }
@@ -491,9 +545,12 @@ class YoutubeMp3Channel(
                         put(MediaStore.Audio.Media.IS_PENDING, 0)
                     }
                     resolver.update(itemUri, publishValues, null, null)
-                } catch (e: Exception) {
-                    resolver.delete(itemUri, null, null)
-                    throw e
+                } catch (t: Throwable) {
+                    try {
+                        resolver.delete(itemUri, null, null)
+                    } catch (_: Throwable) {
+                    }
+                    throw t
                 }
 
                 var resolvedPath = ""
@@ -575,6 +632,16 @@ class YoutubeMp3Channel(
         return errorLine.removePrefix("ERROR:").trim().take(240)
     }
 
+    private fun formatThrowable(t: Throwable, fallback: String): String {
+        val cause = t.cause ?: t
+        val msg = cause.message?.trim().orEmpty()
+        return if (msg.isNotEmpty()) {
+            "${cause.javaClass.simpleName}: $msg".take(240)
+        } else {
+            "${cause.javaClass.simpleName}: $fallback".take(240)
+        }
+    }
+
     private fun emitProgress(
         taskId: String,
         stage: String,
@@ -591,15 +658,55 @@ class YoutubeMp3Channel(
             "message" to message,
         )
         mainHandler.post {
-            eventSink?.success(payload)
+            try {
+                eventSink?.success(payload)
+            } catch (t: Throwable) {
+                Log.w(TAG, "No se pudo enviar evento de progreso", t)
+            }
         }
     }
 
-    private fun replySuccess(result: MethodChannel.Result, data: Map<String, Any?>) {
-        mainHandler.post { result.success(data) }
-    }
+    /**
+     * Garantiza que `MethodChannel.Result` se responda exactamente una vez y
+     * siempre en el hilo principal, evitando `IllegalStateException: Reply already submitted`.
+     */
+    private class SafeResult(
+        private val mainHandler: Handler,
+        private val delegate: MethodChannel.Result,
+    ) {
+        private val replied = AtomicBoolean(false)
 
-    private fun replyError(result: MethodChannel.Result, code: String, message: String) {
-        mainHandler.post { result.error(code, message, null) }
+        fun success(data: Any?) {
+            if (!replied.compareAndSet(false, true)) return
+            mainHandler.post {
+                try {
+                    delegate.success(data)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Error enviando success al canal Flutter", t)
+                }
+            }
+        }
+
+        fun error(code: String, message: String) {
+            if (!replied.compareAndSet(false, true)) return
+            mainHandler.post {
+                try {
+                    delegate.error(code, message, null)
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Error enviando error al canal Flutter", t)
+                }
+            }
+        }
+
+        fun notImplemented() {
+            if (!replied.compareAndSet(false, true)) return
+            mainHandler.post {
+                try {
+                    delegate.notImplemented()
+                } catch (t: Throwable) {
+                    Log.w(TAG, "Error enviando notImplemented al canal Flutter", t)
+                }
+            }
+        }
     }
 }
